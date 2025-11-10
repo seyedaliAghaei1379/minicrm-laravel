@@ -23,6 +23,9 @@
 </head>
 <body class="font-sans antialiased bg-gradient-to-br from-zinc-100 to-gray-200">
 <div class="flex h-screen overflow-hidden">
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-5 left-5 z-50 space-y-3"></div>
+
     <!-- Mobile Overlay -->
     <div id="sidebar-overlay" class="sidebar-overlay no-print fixed inset-0 bg-black/30 z-30 hidden" onclick="closeSidebar()"></div>
 
@@ -333,6 +336,70 @@
         });
     }, 5000);
 </script>
+
+<script>
+    /**
+     * نمایش Toast — نوع: success / error / warning / info
+     */
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+
+        // رنگ و آیکون بر اساس نوع پیام
+        const styles = {
+            success: { bg: 'bg-green-500', icon: '✅' },
+            error: { bg: 'bg-red-500', icon: '❌' },
+            warning: { bg: 'bg-yellow-500', icon: '⚠️' },
+            info: { bg: 'bg-blue-500', icon: 'ℹ️' },
+        };
+
+        const toast = document.createElement('div');
+        toast.className = `${styles[type].bg} text-white px-4 py-2 rounded-lg shadow-lg flex items-center gap-3 animate-toast-slide rtl`;
+        toast.innerHTML = `<span class="text-lg">${styles[type].icon}</span><span class="text-sm font-medium">${message}</span>`;
+
+        container.appendChild(toast);
+
+        // حذف تدریجی Toast بعد از 4 ثانیه
+        setTimeout(() => {
+            toast.style.transition = 'opacity 0.6s, transform 0.6s';
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateX(-30px)';
+            setTimeout(() => toast.remove(), 600);
+        }, 4000);
+    }
+
+    // نمایش خودکار براساس session‌های لاراول
+    @if(session('success'))
+    showToast("{{ session('success') }}", 'success');
+    @endif
+
+    @if(session('error'))
+    showToast("{{ session('error') }}", 'error');
+    @endif
+
+    @if(session('warning'))
+    showToast("{{ session('warning') }}", 'warning');
+    @endif
+
+    @if(session('info'))
+    showToast("{{ session('info') }}", 'info');
+    @endif
+
+    @if($errors->any())
+    showToast("{{ implode('، ', $errors->all()) }}", 'error');
+    @endif
+</script>
+
+<style>
+    /* انیمیشن ورود Toast */
+    @keyframes toast-slide {
+        from { opacity: 0; transform: translateX(-30px); }
+        to { opacity: 1; transform: translateX(0); }
+    }
+    .animate-toast-slide {
+        animation: toast-slide 0.4s ease forwards;
+    }
+</style>
+
 
 @stack('scripts')
 </body>

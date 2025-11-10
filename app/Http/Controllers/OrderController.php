@@ -13,69 +13,79 @@ use Illuminate\Support\Facades\DB;
 
 class OrderController extends Controller
 {
+
     /**
      * Display a listing of the resource.
      */
     public function index(Request $request): View
     {
-        $search = $request->get('search');
-        $status = $request->get('status');
-        $paymentStatus = $request->get('payment_status');
-        $customer = $request->get('customer');
+        // دریافت پارامترهای فیلتر
+        $search = $request->input('search');
+        $status = $request->input('status');
+        $paymentStatus = $request->input('payment_status');
+        $customerId = $request->input('customer');
 
-        $orders = Order::with(['customer', 'items'])
-            ->when($search, function ($query, $search) {
-                return $query->search($search);
-            })
-            ->when($status, function ($query, $status) {
-                return $query->where('status', $status);
-            })
-            ->when($paymentStatus, function ($query, $paymentStatus) {
-                return $query->where('payment_status', $paymentStatus);
-            })
-            ->when($customer, function ($query, $customer) {
-                return $query->where('customer_id', $customer);
-            })
-            ->orderBy('created_at', 'desc')
-            ->paginate(15);
+        // کوئری اصلی
+        $query = Order::with(['customer', 'items']);
 
-        // آمار کلی
+        // اعمال فیلترها
+        if ($search) {
+            $query->search($search);
+        }
+
+        if ($status) {
+            $query->status($status);
+        }
+
+        if ($paymentStatus) {
+            $query->paymentStatus($paymentStatus);
+        }
+
+        if ($customerId) {
+            $query->where('customer_id', $customerId);
+        }
+
+        // دریافت سفارشات با صفحه‌بندی
+        $orders = $query->latest()->paginate(15);
+
+        // محاسبه آمار
         $totalOrders = Order::count();
         $totalRevenue = Order::where('payment_status', 'paid')->sum('final_price');
         $pendingOrders = Order::where('status', 'pending')->count();
         $pendingPayments = Order::where('payment_status', 'pending')->count();
 
-        // فیلترها
-        $customers = Customer::active()->get();
+        // دریافت لیست وضعیت‌ها
         $statuses = [
             'pending' => 'در انتظار',
             'confirmed' => 'تایید شده',
             'processing' => 'در حال پردازش',
             'shipped' => 'ارسال شده',
             'delivered' => 'تحویل داده شده',
-            'cancelled' => 'لغو شده'
+            'cancelled' => 'لغو شده',
         ];
 
         $paymentStatuses = [
             'pending' => 'در انتظار پرداخت',
             'paid' => 'پرداخت شده',
             'failed' => 'پرداخت ناموفق',
-            'refunded' => 'عودت داده شده'
+            'refunded' => 'عودت داده شده',
         ];
+
+        // دریافت لیست مشتریان برای فیلتر
+        $customers = Customer::active()
+            ->select('id', 'name', 'company_name')
+            ->orderBy('name')
+            ->get();
 
         return view('orders.index', compact(
             'orders',
-            'search',
-            'status',
-            'paymentStatus',
-            'customer',
             'totalOrders',
             'totalRevenue',
             'pendingOrders',
             'pendingPayments',
-            'customers',
             'statuses',
-            'paymentStatuses'
+            'paymentStatuses',
+            'customers'
         ));
     }
 
@@ -84,9 +94,20 @@ class OrderController extends Controller
      */
     public function create(): View
     {
-        $customers = Customer::active()->get();
-        $products = Product::active()->with('inventory')->get();
-        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری'];
+        // دریافت مشتریان فعال با استفاده از اسکوپ active
+        $customers = Customer::active()
+            ->select('id', 'name', 'company_name', 'mobile', 'phone', 'email')
+            ->orderBy('name')
+            ->get();
+
+        // دریافت محصولات فعال با موجودی بیشتر از صفر
+        $products = Product::active()
+            ->where('stock_quantity', '>', 0)
+            ->select('id', 'name', 'sku', 'description', 'price', 'cost_price', 'stock_quantity', 'min_stock')
+            ->orderBy('name')
+            ->get();
+
+        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
 
         return view('orders.create', compact('customers', 'products', 'paymentMethods'));
     }
@@ -141,6 +162,8 @@ class OrderController extends Controller
                 'notes' => $validated['notes'],
                 'customer_notes' => $validated['customer_notes'],
                 'ordered_at' => now(),
+                'status' => 'pending',
+                'payment_status' => 'pending',
             ]);
 
             // ایجاد آیتم‌های سفارش
@@ -149,8 +172,8 @@ class OrderController extends Controller
                 $product = Product::find($item['product_id']);
                 $costPrice = $product->cost_price ?? 0;
                 $totalCost = $item['quantity'] * $costPrice;
-                $totalPrice = $item['quantity'] * $item['unit_price'];
-                $profit = $totalPrice - $totalCost;
+                $itemTotalPrice = $item['quantity'] * $item['unit_price'];
+                $profit = $itemTotalPrice - $totalCost;
 
                 OrderItem::create([
                     'order_id' => $order->id,
@@ -158,7 +181,7 @@ class OrderController extends Controller
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
                     'cost_price' => $costPrice,
-                    'total_price' => $totalPrice,
+                    'total_price' => $itemTotalPrice,
                     'total_cost' => $totalCost,
                     'profit' => $profit,
                 ]);
@@ -196,8 +219,8 @@ class OrderController extends Controller
     {
         $order = Order::with(['customer', 'items.product'])->findOrFail($id);
         $customers = Customer::active()->get();
-        $products = Product::active()->with('inventory')->get();
-        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری'];
+        $products = Product::active()->where('stock_quantity', '>', 0)->get();
+        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
 
         return view('orders.edit', compact('order', 'customers', 'products', 'paymentMethods'));
     }
@@ -246,7 +269,9 @@ class OrderController extends Controller
         // بازگرداندن موجودی محصولات
         foreach ($order->items as $item) {
             $product = $item->product;
-            $product->increment('stock_quantity', $item->quantity);
+            if ($product) {
+                $product->increment('stock_quantity', $item->quantity);
+            }
         }
 
         $order->delete();
