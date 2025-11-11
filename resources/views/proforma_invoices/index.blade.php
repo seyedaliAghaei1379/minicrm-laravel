@@ -146,12 +146,7 @@
                             @endforeach
                         </select>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">تاریخ از</label>
-                        <input type="date" name="date_from"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                               value="{{ request('date_from') }}">
-                    </div>
+
                     <div class="flex gap-2 justify-end items-end">
                         <button type="submit"
                                 class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-lg transition-all flex items-center gap-2">
@@ -283,16 +278,6 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
                                         </svg>
                                     </a>
-                                    @if($invoice->status !== 'converted')
-                                        <a href="{{ route('proforma_invoices.convert', $invoice->id) }}"
-                                           class="text-purple-600 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 p-2 rounded-lg transition-colors"
-                                           title="تبدیل به سفارش"
-                                           onclick="return confirm('آیا از تبدیل این پیش‌فاکتور به سفارش اطمینان دارید؟')">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                            </svg>
-                                        </a>
-                                    @endif
                                     <form action="{{ route('proforma_invoices.destroy', $invoice->id) }}" method="POST" class="inline">
                                         @csrf
                                         @method('DELETE')

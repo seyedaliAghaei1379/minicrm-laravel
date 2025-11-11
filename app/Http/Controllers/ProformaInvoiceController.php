@@ -7,6 +7,7 @@ use App\Models\ProformaInvoiceItem;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -14,54 +15,89 @@ use Illuminate\Support\Facades\DB;
 
 class ProformaInvoiceController extends Controller
 {
+    /**
+     * Display a listing of the resource.
+     */
     public function index(Request $request): View
     {
         $search = $request->get('search');
         $status = $request->get('status');
-        $customerFilter = $request->get('customer');
+        $customer = $request->get('customer');
 
-        $query = ProformaInvoice::with(['customer', 'items']);
+        $invoices = ProformaInvoice::with(['customer', 'items'])
+            ->when($search, function ($query, $search) {
+                return $query->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($q) use ($search) {
+                        $q->where('name', 'like', "%{$search}%")
+                            ->orWhere('company_name', 'like', "%{$search}%");
+                    });
+            })
+            ->when($status, function ($query, $status) {
+                return $query->where('status', $status);
+            })
+            ->when($customer, function ($query, $customer) {
+                return $query->where('customer_id', $customer);
+            })
+            ->orderBy('created_at', 'desc')
+            ->paginate(15);
 
-        if ($search) {
-            $query->where('invoice_number', 'like', "%{$search}%")
-                ->orWhereHas('customer', fn($q) => $q->where('name', 'like', "%{$search}%"));
-        }
+        // آمار کلی
+        $totalInvoices = ProformaInvoice::count();
+        $draftInvoices = ProformaInvoice::where('status', 'draft')->count();
+        $sentInvoices = ProformaInvoice::where('status', 'sent')->count();
+        $acceptedInvoices = ProformaInvoice::where('status', 'accepted')->count();
 
-        if ($status) {
-            $query->where('status', $status);
-        }
-
-        if ($customerFilter) {
-            $query->where('customer_id', $customerFilter);
-        }
-
-        $invoices = $query->orderBy('created_at', 'desc')->paginate(15);
-
+        // فیلترها
+        $customers = Customer::active()->get();
         $statuses = [
             'draft' => 'پیش‌نویس',
             'sent' => 'ارسال شده',
             'accepted' => 'تایید شده',
             'rejected' => 'رد شده',
-            'converted' => 'تبدیل به سفارش'
+            'converted' => 'تبدیل شده'
         ];
 
-        $customers = Customer::active()->get();
-
-        return view('proforma_invoices.index', compact('invoices', 'statuses', 'customers'));
+        return view('proforma_invoices.index', compact(
+            'invoices',
+            'search',
+            'status',
+            'customer',
+            'totalInvoices',
+            'draftInvoices',
+            'sentInvoices',
+            'acceptedInvoices',
+            'customers',
+            'statuses'
+        ));
     }
 
+    /**
+     * Show the form for creating a new resource.
+     */
     public function create(): View
     {
-        $customers = Customer::active()->get();
-        $products = Product::active()->get();
-        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری'];
+        $customers = Customer::active()
+            ->select('id', 'name', 'company_name', 'mobile', 'phone', 'email')
+            ->orderBy('name')
+            ->get();
+
+        $products = Product::active()
+            ->select('id', 'name', 'sku', 'description', 'price', 'cost_price', 'stock_quantity')
+            ->orderBy('name')
+            ->get();
+
+        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
 
         return view('proforma_invoices.create', compact('customers', 'products', 'paymentMethods'));
     }
 
+    /**
+     * Store a newly created resource in storage.
+     */
     public function store(Request $request): RedirectResponse
     {
         DB::beginTransaction();
+
         try {
             $validated = $request->validate([
                 'customer_id' => 'required|exists:customers,id',
@@ -72,21 +108,27 @@ class ProformaInvoiceController extends Controller
                 'discount' => 'nullable|numeric|min:0',
                 'tax' => 'nullable|numeric|min:0',
                 'shipping_cost' => 'nullable|numeric|min:0',
-                'payment_method' => 'nullable|string',
-                'valid_until' => 'nullable|date',
-                'shipping_address' => 'nullable|string',
-                'billing_address' => 'nullable|string',
-                'notes' => 'nullable|string',
-                'customer_notes' => 'nullable|string',
+                'payment_method' => 'nullable|string|max:255',
+                'shipping_address' => 'nullable|string|max:1000',
+                'billing_address' => 'nullable|string|max:1000',
+                'notes' => 'nullable|string|max:1000',
+                'customer_notes' => 'nullable|string|max:1000',
+                'valid_until' => 'nullable|date|after:today',
             ]);
 
-            $totalPrice = collect($validated['items'])->sum(fn($i) => $i['quantity'] * $i['unit_price']);
+            // محاسبه جمع کل
+            $totalPrice = 0;
+            foreach ($validated['items'] as $item) {
+                $totalPrice += $item['quantity'] * $item['unit_price'];
+            }
+
             $finalPrice = $totalPrice
                 - ($validated['discount'] ?? 0)
                 + ($validated['tax'] ?? 0)
                 + ($validated['shipping_cost'] ?? 0);
 
-            $invoice = ProformaInvoice::create([
+            // ایجاد پیش‌فاکتور
+            $proformaInvoice = ProformaInvoice::create([
                 'invoice_number' => ProformaInvoice::generateInvoiceNumber(),
                 'customer_id' => $validated['customer_id'],
                 'total_price' => $totalPrice,
@@ -99,68 +141,82 @@ class ProformaInvoiceController extends Controller
                 'billing_address' => $validated['billing_address'],
                 'notes' => $validated['notes'],
                 'customer_notes' => $validated['customer_notes'],
-                'valid_until' => $validated['valid_until'],
+                'valid_until' => $validated['valid_until'] ?? now()->addDays(30),
                 'status' => 'draft',
             ]);
 
+            // ایجاد آیتم‌های پیش‌فاکتور
             foreach ($validated['items'] as $item) {
+                // دریافت قیمت تمام شده از محصول
+                $product = Product::find($item['product_id']);
+                $costPrice = $product->cost_price ?? 0;
+
                 ProformaInvoiceItem::create([
-                    'proforma_invoice_id' => $invoice->id,
+                    'proforma_invoice_id' => $proformaInvoice->id,
                     'product_id' => $item['product_id'],
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
+                    'cost_price' => $costPrice,
                     'total_price' => $item['quantity'] * $item['unit_price'],
                 ]);
             }
 
             DB::commit();
-            return redirect()->route('proforma_invoices.show', $invoice->id)
+
+            return redirect()->route('proforma_invoices.show', $proformaInvoice->id)
                 ->with('success', 'پیش‌فاکتور با موفقیت ایجاد شد.');
+
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'خطا: ' . $e->getMessage())->withInput();
+            return redirect()->back()
+                ->with('error', 'خطا در ایجاد پیش‌فاکتور: ' . $e->getMessage())
+                ->withInput();
         }
     }
 
+    /**
+     * Display the specified resource.
+     */
     public function show(string $id): View
     {
         $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
         return view('proforma_invoices.show', compact('invoice'));
     }
 
+    /**
+     * Show the form for editing the specified resource.
+     */
     public function edit(string $id): View
     {
         $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
 
-        // اگر پیش‌فاکتور تبدیل شده باشد، اجازه ویرایش نده
-        if ($invoice->status === 'converted') {
-            abort(403, 'امکان ویرایش پیش‌فاکتور تبدیل شده به سفارش وجود ندارد.');
+        // فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل ویرایش هستند
+        if ($invoice->status !== 'draft') {
+            abort(403, 'فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل ویرایش هستند.');
         }
 
         $customers = Customer::active()->get();
         $products = Product::active()->get();
-        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری'];
-        $statuses = [
-            'draft' => 'پیش‌نویس',
-            'sent' => 'ارسال شده',
-            'accepted' => 'تایید شده',
-            'rejected' => 'رد شده',
-            'converted' => 'تبدیل به سفارش'
-        ];
+        $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
 
-        return view('proforma_invoices.edit', compact('invoice', 'customers', 'products', 'paymentMethods', 'statuses'));
+        return view('proforma_invoices.edit', compact('invoice', 'customers', 'products', 'paymentMethods'));
     }
 
+    /**
+     * Update the specified resource in storage.
+     */
     public function update(Request $request, string $id): RedirectResponse
     {
         $invoice = ProformaInvoice::findOrFail($id);
 
-        // اگر پیش‌فاکتور تبدیل شده باشد، اجازه ویرایش نده
-        if ($invoice->status === 'converted') {
-            return back()->with('error', 'امکان ویرایش پیش‌فاکتور تبدیل شده به سفارش وجود ندارد.');
+        // فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل ویرایش هستند
+        if ($invoice->status !== 'draft') {
+            return redirect()->back()
+                ->with('error', 'فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل ویرایش هستند.');
         }
 
         DB::beginTransaction();
+
         try {
             $validated = $request->validate([
                 'customer_id' => 'required|exists:customers,id',
@@ -171,22 +227,26 @@ class ProformaInvoiceController extends Controller
                 'discount' => 'nullable|numeric|min:0',
                 'tax' => 'nullable|numeric|min:0',
                 'shipping_cost' => 'nullable|numeric|min:0',
-                'payment_method' => 'nullable|string',
-                'valid_until' => 'nullable|date',
-                'shipping_address' => 'nullable|string',
-                'billing_address' => 'nullable|string',
-                'notes' => 'nullable|string',
-                'customer_notes' => 'nullable|string',
-                'status' => 'required|in:draft,sent,accepted,rejected,converted',
+                'payment_method' => 'nullable|string|max:255',
+                'shipping_address' => 'nullable|string|max:1000',
+                'billing_address' => 'nullable|string|max:1000',
+                'notes' => 'nullable|string|max:1000',
+                'customer_notes' => 'nullable|string|max:1000',
+                'valid_until' => 'nullable|date|after:today',
             ]);
 
-            $totalPrice = collect($validated['items'])->sum(fn($i) => $i['quantity'] * $i['unit_price']);
+            // محاسبه جمع کل
+            $totalPrice = 0;
+            foreach ($validated['items'] as $item) {
+                $totalPrice += $item['quantity'] * $item['unit_price'];
+            }
+
             $finalPrice = $totalPrice
                 - ($validated['discount'] ?? 0)
                 + ($validated['tax'] ?? 0)
                 + ($validated['shipping_cost'] ?? 0);
 
-            // به‌روزرسانی پیش‌فاکتور
+            // به روزرسانی پیش‌فاکتور
             $invoice->update([
                 'customer_id' => $validated['customer_id'],
                 'total_price' => $totalPrice,
@@ -199,48 +259,96 @@ class ProformaInvoiceController extends Controller
                 'billing_address' => $validated['billing_address'],
                 'notes' => $validated['notes'],
                 'customer_notes' => $validated['customer_notes'],
-                'valid_until' => $validated['valid_until'],
-                'status' => $validated['status'],
+                'valid_until' => $validated['valid_until'] ?? $invoice->valid_until,
             ]);
 
-            // حذف آیتم‌های قبلی و اضافه کردن جدید
+            // حذف آیتم‌های قبلی و ایجاد جدید
             $invoice->items()->delete();
 
             foreach ($validated['items'] as $item) {
+                // دریافت قیمت تمام شده از محصول
+                $product = Product::find($item['product_id']);
+                $costPrice = $product->cost_price ?? 0;
+
                 ProformaInvoiceItem::create([
                     'proforma_invoice_id' => $invoice->id,
                     'product_id' => $item['product_id'],
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
+                    'cost_price' => $costPrice,
                     'total_price' => $item['quantity'] * $item['unit_price'],
                 ]);
             }
 
             DB::commit();
+
             return redirect()->route('proforma_invoices.show', $invoice->id)
                 ->with('success', 'پیش‌فاکتور با موفقیت بروزرسانی شد.');
+
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'خطا: ' . $e->getMessage())->withInput();
+            return redirect()->back()
+                ->with('error', 'خطا در بروزرسانی پیش‌فاکتور: ' . $e->getMessage())
+                ->withInput();
         }
     }
 
-    public function print(string $id): View
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(string $id): RedirectResponse
     {
-        $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
-        return view('proforma_invoices.print', compact('invoice'));
+        $invoice = ProformaInvoice::findOrFail($id);
+
+        // فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل حذف هستند
+        if ($invoice->status !== 'draft') {
+            return redirect()->back()
+                ->with('error', 'فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل حذف هستند.');
+        }
+
+        $invoice->delete();
+
+        return redirect()->route('proforma_invoices.index')
+            ->with('success', 'پیش‌فاکتور با موفقیت حذف شد.');
     }
 
+    /**
+     * ارسال پیش‌فاکتور به مشتری
+     */
+    public function send(string $id): RedirectResponse
+    {
+        $invoice = ProformaInvoice::findOrFail($id);
+
+        if ($invoice->status !== 'draft') {
+            return redirect()->back()
+                ->with('error', 'فقط پیش‌فاکتورهای در حالت پیش‌نویس قابل ارسال هستند.');
+        }
+
+        $invoice->update([
+            'status' => 'sent',
+            'sent_at' => now(),
+        ]);
+
+        return redirect()->back()
+            ->with('success', 'پیش‌فاکتور با موفقیت ارسال شد.');
+    }
+
+    /**
+     * تبدیل پیش‌فاکتور به سفارش
+     */
     public function convertToOrder(string $id): RedirectResponse
     {
-        $invoice = ProformaInvoice::with('items.product')->findOrFail($id);
+        $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
 
-        if ($invoice->status === 'converted') {
-            return back()->with('error', 'این پیش‌فاکتور قبلاً تبدیل شده است.');
+        if (!$invoice->can_be_converted) {
+            return redirect()->back()
+                ->with('error', 'این پیش‌فاکتور قابل تبدیل به سفارش نیست.');
         }
 
         DB::beginTransaction();
+
         try {
+            // ایجاد سفارش
             $order = Order::create([
                 'order_number' => Order::generateOrderNumber(),
                 'customer_id' => $invoice->customer_id,
@@ -255,71 +363,75 @@ class ProformaInvoiceController extends Controller
                 'notes' => $invoice->notes,
                 'customer_notes' => $invoice->customer_notes,
                 'ordered_at' => now(),
+                'status' => 'pending',
+                'payment_status' => 'pending',
             ]);
 
+            // ایجاد آیتم‌های سفارش
             foreach ($invoice->items as $item) {
-                $costPrice = $item->product->cost_price ?? 0;
-                $totalCost = $item->quantity * $costPrice;
-                $totalPrice = $item->quantity * $item->unit_price;
-                $profit = $totalPrice - $totalCost;
-
-                \App\Models\OrderItem::create([
+                OrderItem::create([
                     'order_id' => $order->id,
                     'product_id' => $item->product_id,
                     'quantity' => $item->quantity,
                     'unit_price' => $item->unit_price,
-                    'cost_price' => $costPrice,
-                    'total_price' => $totalPrice,
-                    'total_cost' => $totalCost,
-                    'profit' => $profit,
+                    'cost_price' => $item->cost_price,
+                    'total_price' => $item->total_price,
+                    'total_cost' => $item->quantity * $item->cost_price,
+                    'profit' => $item->total_price - ($item->quantity * $item->cost_price),
                 ]);
 
-                $item->product->decrement('stock_quantity', $item->quantity);
+                // کاهش موجودی محصول
+                $product = $item->product;
+                $product->decrement('stock_quantity', $item->quantity);
             }
 
-            $invoice->update(['status' => 'converted', 'accepted_at' => now()]);
+            // به روزرسانی وضعیت پیش‌فاکتور
+            $invoice->update([
+                'status' => 'converted',
+                'converted_to_order_id' => $order->id,
+            ]);
+
             DB::commit();
 
             return redirect()->route('orders.show', $order->id)
                 ->with('success', 'پیش‌فاکتور با موفقیت به سفارش تبدیل شد.');
+
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'خطا در تبدیل: ' . $e->getMessage());
+            return redirect()->back()
+                ->with('error', 'خطا در تبدیل پیش‌فاکتور به سفارش: ' . $e->getMessage());
         }
     }
 
+    /**
+     * تغییر وضعیت پیش‌فاکتور
+     */
     public function updateStatus(Request $request, string $id): RedirectResponse
     {
         $invoice = ProformaInvoice::findOrFail($id);
 
-        $validated = $request->validate([
-            'status' => 'required|in:draft,sent,accepted,rejected,converted'
+        $request->validate([
+            'status' => 'required|in:sent,accepted,rejected',
         ]);
 
-        $updateData = ['status' => $validated['status']];
+        $updateData = ['status' => $request->status];
 
-        // اگر وضعیت به accepted تغییر کرد، تاریخ تایید را ثبت کن
-        if ($validated['status'] === 'accepted' && $invoice->status !== 'accepted') {
+        if ($request->status === 'accepted') {
             $updateData['accepted_at'] = now();
-        }
-
-        // اگر وضعیت به sent تغییر کرد، تاریخ ارسال را ثبت کن
-        if ($validated['status'] === 'sent' && $invoice->status !== 'sent') {
-            $updateData['sent_at'] = now();
         }
 
         $invoice->update($updateData);
 
-        return back()->with('success', 'وضعیت پیش‌فاکتور با موفقیت بروزرسانی شد.');
+        return redirect()->back()
+            ->with('success', 'وضعیت پیش‌فاکتور با موفقیت بروزرسانی شد.');
     }
 
-    public function destroy(string $id): RedirectResponse
+    /**
+     * چاپ پیش‌فاکتور
+     */
+    public function print(string $id): View
     {
-        $invoice = ProformaInvoice::findOrFail($id);
-        $invoice->items()->delete();
-        $invoice->delete();
-
-        return redirect()->route('proforma_invoices.index')
-            ->with('success', 'پیش‌فاکتور حذف شد.');
+        $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
+        return view('proforma_invoices.print', compact('invoice'));
     }
 }

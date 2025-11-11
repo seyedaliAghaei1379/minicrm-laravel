@@ -10,10 +10,23 @@ class ProformaInvoice extends Model
     use HasFactory;
 
     protected $fillable = [
-        'invoice_number', 'customer_id', 'total_price', 'discount', 'tax',
-        'shipping_cost', 'final_price', 'payment_method', 'shipping_address',
-        'billing_address', 'notes', 'customer_notes', 'valid_until', 'status',
-        'sent_at', 'accepted_at'
+        'invoice_number',
+        'customer_id',
+        'total_price',
+        'discount',
+        'tax',
+        'shipping_cost',
+        'final_price',
+        'payment_method',
+        'shipping_address',
+        'billing_address',
+        'notes',
+        'customer_notes',
+        'valid_until',
+        'status',
+        'sent_at',
+        'accepted_at',
+        'converted_to_order_id' // اضافه کردن فیلد برای ردیابی سفارش ایجاد شده
     ];
 
     protected $casts = [
@@ -37,6 +50,11 @@ class ProformaInvoice extends Model
         return $this->hasMany(ProformaInvoiceItem::class);
     }
 
+    public function order()
+    {
+        return $this->belongsTo(Order::class, 'converted_to_order_id');
+    }
+
     public static function generateInvoiceNumber(): string
     {
         $prefix = 'PRO';
@@ -56,12 +74,39 @@ class ProformaInvoice extends Model
             default => 'نامشخص'
         };
     }
+
+    public function getStatusColorAttribute()
+    {
+        return match($this->status) {
+            'draft' => 'gray',
+            'sent' => 'blue',
+            'accepted' => 'green',
+            'rejected' => 'red',
+            'converted' => 'purple',
+            default => 'gray'
+        };
+    }
+
     public function getIsExpiredAttribute()
     {
         if (!$this->valid_until) {
             return false;
         }
-
         return $this->valid_until->lt(now());
+    }
+
+    public function getCanBeConvertedAttribute()
+    {
+        return $this->status === 'accepted' && !$this->converted_to_order_id;
+    }
+
+    public function getTotalItemsAttribute()
+    {
+        return $this->items()->count();
+    }
+
+    public function getTotalQuantityAttribute()
+    {
+        return $this->items()->sum('quantity');
     }
 }

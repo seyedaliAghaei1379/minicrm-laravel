@@ -31,14 +31,14 @@
                         </svg>
                         ویرایش
                     </a>
-                    <a href="{{ route('proforma_invoices.convert', $invoice->id) }}"
-                       class="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200"
-                       onclick="return confirm('آیا از تبدیل این پیش‌فاکتور به سفارش اطمینان دارید؟')">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                        </svg>
-                        تبدیل به سفارش
-                    </a>
+{{--                    <a href="{{ route('proforma_invoices.convert_to_order', $invoice->id) }}"--}}
+{{--                       class="inline-flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200"--}}
+{{--                       onclick="return confirm('آیا از تبدیل این پیش‌فاکتور به سفارش اطمینان دارید؟')">--}}
+{{--                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">--}}
+{{--                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>--}}
+{{--                        </svg>--}}
+{{--                        تبدیل به سفارش--}}
+{{--                    </a>--}}
                 @endif
                 <a href="{{ route('proforma_invoices.index') }}"
                    class="inline-flex items-center gap-2 bg-gray-600 hover:bg-gray-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200">
@@ -286,17 +286,17 @@
 
                     @if($invoice->status !== 'converted')
                         <!-- تبدیل به سفارش -->
-                        <form action="{{ route('proforma_invoices.convert', $invoice->id) }}" method="POST">
-                            @csrf
-                            <button type="submit"
-                                    class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
-                                    onclick="return confirm('آیا از تبدیل این پیش‌فاکتور به سفارش اطمینان دارید؟')">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                </svg>
-                                تبدیل به سفارش
-                            </button>
-                        </form>
+{{--                        <form action="{{ route('proforma_invoices.convert_to_order', $invoice->id) }}" method="POST">--}}
+{{--                            @csrf--}}
+{{--                            <button type="submit"--}}
+{{--                                    class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"--}}
+{{--                                    onclick="return confirm('آیا از تبدیل این پیش‌فاکتور به سفارش اطمینان دارید؟')">--}}
+{{--                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">--}}
+{{--                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>--}}
+{{--                                </svg>--}}
+{{--                                تبدیل به سفارش--}}
+{{--                            </button>--}}
+{{--                        </form>--}}
                     @endif
                 </div>
 

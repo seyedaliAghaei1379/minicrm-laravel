@@ -14,9 +14,12 @@ return new class extends Migration
             $table->foreignId('product_id')->constrained()->onDelete('cascade');
             $table->integer('quantity');
             $table->decimal('unit_price', 12, 2);
+            $table->decimal('cost_price', 12, 2)->nullable(); // اضافه شده
             $table->decimal('total_price', 12, 2);
             $table->text('notes')->nullable();
             $table->timestamps();
+
+            $table->index(['proforma_invoice_id', 'product_id']);
         });
     }
 
