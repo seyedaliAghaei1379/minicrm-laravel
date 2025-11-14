@@ -2,55 +2,53 @@
 
 namespace App\Models;
 
+use App\Traits\HasCategories;
+use App\Traits\HasStatus;
+use App\Traits\HasAuditLog;
+use App\Traits\Searchable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes, HasCategories, HasStatus, HasAuditLog, Searchable;
 
     protected $fillable = [
         'name',
         'sku',
+        'barcode',
         'description',
-        'price',
-        'cost_price',
-        'stock_quantity',
+        'category_id',
+        'supplier_id',
+        'unit', // piece, kg, box, etc.
+        'price', // قیمت فروش
         'min_stock',
-        'category',
-        'unit',
-        'is_active',
-        'notes',
+        'max_stock',
+        'reorder_point',
+        'status', // active, inactive, discontinued
         'image',
-        'supplier_id'
+        'notes',
+        'is_trackable', // آیا موجودی این محصول ردیابی می‌شود؟
     ];
 
     protected $casts = [
         'price' => 'decimal:2',
-        'cost_price' => 'decimal:2',
-        'stock_quantity' => 'integer',
-        'min_stock' => 'integer',
-        'is_active' => 'boolean',
+        'min_stock' => 'decimal:2',
+        'max_stock' => 'decimal:2',
+        'reorder_point' => 'decimal:2',
+        'is_trackable' => 'boolean',
     ];
 
-    // اسکوپ برای محصولات فعال
-    public function scopeActive($query)
-    {
-        return $query->where('is_active', true);
-    }
+    protected $searchable = ['name', 'sku', 'barcode', 'description'];
 
-    // اسکوپ برای محصولات با موجودی کم
-    public function scopeLowStock($query)
-    {
-        return $query->whereRaw('stock_quantity <= min_stock');
-    }
+    // ==========================================
+    // Relations
+    // ==========================================
 
-    // اسکوپ برای جستجو
-    public function scopeSearch($query, $search)
+    public function category()
     {
-        return $query->where('name', 'like', "%{$search}%")
-            ->orWhere('sku', 'like', "%{$search}%")
-            ->orWhere('description', 'like', "%{$search}%");
+        return $this->belongsTo(Category::class);
     }
 
     public function supplier()
@@ -58,84 +56,235 @@ class Product extends Model
         return $this->belongsTo(Supplier::class);
     }
 
+    public function inventoryBatches()
+    {
+        return $this->hasMany(InventoryBatch::class);
+    }
+
+    public function currentInventory()
+    {
+        return $this->hasMany(CurrentInventory::class);
+    }
+
     public function orderItems()
     {
         return $this->hasMany(OrderItem::class);
     }
 
-    public function inventory()
+    public function proformaInvoiceItems()
     {
-        return $this->hasOne(Inventory::class);
+        return $this->hasMany(ProformaInvoiceItem::class);
     }
 
-    // دسترسی به موجودی انبار
-    public function getInventoryQuantityAttribute()
+    // ==========================================
+    // Scopes
+    // ==========================================
+
+    public function scopeActive($query)
     {
-        return $this->inventory ? $this->inventory->quantity : 0;
+        return $query->where('status', 'active');
     }
 
-    public function getInventoryLocationAttribute()
+    public function scopeLowStock($query)
     {
-        return $this->inventory ? $this->inventory->location : null;
+        return $query->whereHas('currentInventory', function ($q) {
+            $q->selectRaw('product_id, SUM(quantity) as total_quantity')
+                ->groupBy('product_id')
+                ->havingRaw('SUM(quantity) <= min_stock');
+        });
     }
 
-    public function getStockStatusAttribute()
+    public function scopeOutOfStock($query)
     {
-        return $this->inventory ? $this->inventory->stock_status : 'unknown';
+        return $query->whereDoesntHave('currentInventory')
+            ->orWhereHas('currentInventory', function ($q) {
+                $q->selectRaw('product_id, SUM(quantity) as total_quantity')
+                    ->groupBy('product_id')
+                    ->havingRaw('SUM(quantity) <= 0');
+            });
     }
 
-    // وضعیت موجودی محصول
-    public function getStockStatusColorAttribute()
+    // ==========================================
+    // Accessors
+    // ==========================================
+
+    /**
+     * مجموع موجودی در تمام انبارها
+     */
+    public function getTotalStockAttribute(): float
     {
-        if ($this->stock_quantity <= $this->min_stock) {
-            return 'red'; // موجودی کم
-        } elseif ($this->stock_quantity == 0) {
-            return 'gray'; // موجودی صفر
-        } else {
-            return 'green'; // موجودی مناسب
+        return (float) $this->currentInventory()->sum('quantity');
+    }
+
+    /**
+     * میانگین قیمت تمام شده (Weighted Average)
+     */
+    public function getAverageCostAttribute(): float
+    {
+        $batches = $this->inventoryBatches()
+            ->where('remaining_quantity', '>', 0)
+            ->get();
+
+        if ($batches->isEmpty()) {
+            return 0;
         }
-    }
 
-    public function getStockStatusTextAttribute()
-    {
-        if ($this->stock_quantity <= $this->min_stock) {
-            return 'موجودی کم';
-        } elseif ($this->stock_quantity == 0) {
-            return 'اتمام موجودی';
-        } else {
-            return 'موجود';
+        $totalCost = 0;
+        $totalQuantity = 0;
+
+        foreach ($batches as $batch) {
+            $totalCost += $batch->unit_cost * $batch->remaining_quantity;
+            $totalQuantity += $batch->remaining_quantity;
         }
+
+        return $totalQuantity > 0 ? round($totalCost / $totalQuantity, 2) : 0;
     }
 
-    // سود محصول
-    public function getProfitAttribute()
+    /**
+     * ارزش کل موجودی
+     */
+    public function getInventoryValueAttribute(): float
     {
-        if ($this->cost_price) {
-            return $this->price - $this->cost_price;
+        return round($this->total_stock * $this->average_cost, 2);
+    }
+
+    /**
+     * سود حاشیه (Profit Margin) بر اساس میانگین قیمت تمام شده
+     */
+    public function getProfitMarginAttribute(): float
+    {
+        if ($this->price <= 0 || $this->average_cost <= 0) {
+            return 0;
         }
-        return null;
+
+        return round((($this->price - $this->average_cost) / $this->price) * 100, 2);
     }
 
-    public function getProfitMarginAttribute()
+    /**
+     * وضعیت موجودی
+     */
+    public function getStockStatusAttribute(): string
     {
-        if ($this->cost_price && $this->cost_price > 0) {
-            return (($this->price - $this->cost_price) / $this->cost_price) * 100;
+        $stock = $this->total_stock;
+
+        if ($stock <= 0) {
+            return 'out_of_stock';
+        } elseif ($stock <= $this->min_stock) {
+            return 'low_stock';
+        } elseif ($stock >= $this->max_stock) {
+            return 'over_stock';
         }
-        return null;
+
+        return 'in_stock';
     }
 
-    // ارزش کل موجودی
-    public function getInventoryValueAttribute()
+    public function getStockStatusColorAttribute(): string
     {
-        return $this->cost_price ? $this->stock_quantity * $this->cost_price : null;
+        return match($this->stock_status) {
+            'out_of_stock' => 'red',
+            'low_stock' => 'orange',
+            'over_stock' => 'blue',
+            'in_stock' => 'green',
+            default => 'gray'
+        };
     }
 
-    // URL تصویر محصول
-    public function getImageUrlAttribute()
+    public function getStockStatusTextAttribute(): string
     {
-        if ($this->image) {
-            return asset('storage/' . $this->image);
+        return match($this->stock_status) {
+            'out_of_stock' => 'ناموجود',
+            'low_stock' => 'موجودی کم',
+            'over_stock' => 'موجودی زیاد',
+            'in_stock' => 'موجود',
+            default => 'نامشخص'
+        };
+    }
+
+    // ==========================================
+    // Methods
+    // ==========================================
+
+    /**
+     * دریافت موجودی در یک انبار خاص
+     */
+    public function getStockInWarehouse(int $warehouseId): float
+    {
+        return (float) $this->currentInventory()
+            ->where('warehouse_id', $warehouseId)
+            ->sum('quantity');
+    }
+
+    /**
+     * آیا محصول قابل فروش است؟
+     */
+    public function isAvailable(float $quantity = 1, ?int $warehouseId = null): bool
+    {
+        if (!$this->is_trackable) {
+            return true; // محصولات غیر قابل ردیابی همیشه موجود هستند
         }
-        return asset('images/no-product-image.png');
+
+        if ($warehouseId) {
+            return $this->getStockInWarehouse($warehouseId) >= $quantity;
+        }
+
+        return $this->total_stock >= $quantity;
+    }
+
+    /**
+     * دریافت بچ‌های موجود (FIFO Order)
+     */
+    public function getAvailableBatches(?int $warehouseId = null)
+    {
+        $query = $this->inventoryBatches()
+            ->where('remaining_quantity', '>', 0)
+            ->orderBy('received_date', 'asc')
+            ->orderBy('id', 'asc');
+
+        if ($warehouseId) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        return $query->get();
+    }
+
+    /**
+     * محاسبه قیمت تمام شده برای فروش (FIFO)
+     */
+    public function calculateCostForSale(float $quantity, ?int $warehouseId = null): array
+    {
+        $batches = $this->getAvailableBatches($warehouseId);
+        $remainingQty = $quantity;
+        $totalCost = 0;
+        $batchBreakdown = [];
+
+        foreach ($batches as $batch) {
+            if ($remainingQty <= 0) {
+                break;
+            }
+
+            $qtyFromBatch = min($remainingQty, $batch->remaining_quantity);
+            $costFromBatch = $qtyFromBatch * $batch->unit_cost;
+
+            $totalCost += $costFromBatch;
+            $remainingQty -= $qtyFromBatch;
+
+            $batchBreakdown[] = [
+                'batch_id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'quantity' => $qtyFromBatch,
+                'unit_cost' => $batch->unit_cost,
+                'total_cost' => $costFromBatch,
+            ];
+        }
+
+        if ($remainingQty > 0) {
+            throw new \Exception("موجودی کافی برای فروش {$quantity} {$this->unit} از محصول {$this->name} موجود نیست.");
+        }
+
+        return [
+            'total_cost' => round($totalCost, 2),
+            'average_cost' => round($totalCost / $quantity, 2),
+            'batches' => $batchBreakdown,
+        ];
     }
 }

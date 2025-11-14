@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Traits\HasStatus;
+use App\Traits\HasAuditLog;
+use App\Traits\Searchable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Supplier extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes, HasStatus, HasAuditLog, Searchable;
 
     protected $fillable = [
         'name',
@@ -22,54 +26,74 @@ class Supplier extends Model
         'contact_person',
         'website',
         'notes',
-        'is_active',
+        'status', // active, inactive, blocked
         'balance',
-        'payment_terms'
+        'payment_terms',
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
         'balance' => 'decimal:2',
     ];
 
-    // اسکوپ برای تامین‌کنندگان فعال
-    public function scopeActive($query)
+    protected $searchable = ['name', 'company_name', 'email', 'phone', 'tax_number'];
+
+    /**
+     * برچسب‌های وضعیت
+     */
+    protected function getStatusLabels(): array
     {
-        return $query->where('is_active', true);
+        return [
+            'active' => 'فعال',
+            'inactive' => 'غیرفعال',
+            'blocked' => 'مسدود شده',
+        ];
     }
 
-    // اسکوپ برای جستجو
-    public function scopeSearch($query, $search)
-    {
-        return $query->where('name', 'like', "%{$search}%")
-            ->orWhere('company_name', 'like', "%{$search}%")
-            ->orWhere('email', 'like', "%{$search}%")
-            ->orWhere('phone', 'like', "%{$search}%");
-    }
+    // ==========================================
+    // Relations
+    // ==========================================
 
     public function products()
     {
         return $this->hasMany(Product::class);
     }
 
-    // دسترسی‌های محاسباتی
-    public function getProductsCountAttribute()
+    public function warehouseTransactions()
+    {
+        return $this->hasMany(WarehouseTransaction::class)
+            ->where('type', 'receive');
+    }
+
+    // ==========================================
+    // Scopes
+    // ==========================================
+
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
+
+    // ==========================================
+    // Accessors
+    // ==========================================
+
+    public function getProductsCountAttribute(): int
     {
         return $this->products()->count();
     }
 
-    public function getTotalProductsValueAttribute()
+    public function getTotalPurchasesAttribute(): float
     {
-        return $this->products()->sum('stock_quantity');
+        return (float) $this->warehouseTransactions()->sum('total_cost');
     }
 
-    public function getStatusColorAttribute()
+    public function getStatusColorAttribute(): string
     {
-        return $this->is_active ? 'green' : 'gray';
-    }
-
-    public function getStatusTextAttribute()
-    {
-        return $this->is_active ? 'فعال' : 'غیرفعال';
+        return match($this->status) {
+            'active' => 'green',
+            'inactive' => 'gray',
+            'blocked' => 'red',
+            default => 'gray'
+        };
     }
 }
