@@ -1,0 +1,39 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('current_inventory', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('product_id')->constrained()->onDelete('cascade');
+            $table->foreignId('warehouse_id')->nullable()->constrained()->nullOnDelete();
+
+            // موجودی فیزیکی (برای انباردار - بدون قیمت)
+            $table->decimal('physical_quantity', 15, 3)->default(0)
+                ->comment('موجودی فیزیکی');
+
+            // ارزش مالی (فقط برای نقش مالی)
+            $table->decimal('total_value', 15, 2)->default(0)
+                ->comment('ارزش کل موجودی');
+            $table->decimal('average_cost', 15, 2)->default(0)
+                ->comment('میانگین قیمت');
+
+            $table->timestamp('last_updated')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamps();
+
+            $table->unique(['product_id', 'warehouse_id'], 'unique_product_warehouse');
+            $table->index('product_id');
+            $table->index('warehouse_id');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('current_inventory');
+    }
+};

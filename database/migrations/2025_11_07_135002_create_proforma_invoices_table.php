@@ -24,14 +24,14 @@ return new class extends Migration
             $table->text('customer_notes')->nullable();
             $table->timestamp('valid_until')->nullable();
             $table->enum('status', ['draft', 'sent', 'accepted', 'rejected', 'converted'])->default('draft');
-            $table->foreignId('converted_to_order_id')->nullable()->constrained('orders')->nullOnDelete(); // اضافه شده
+//            $table->foreignId('converted_to_order_id')->nullable()->constrained('orders')->nullOnDelete(); // اضافه شده
             $table->timestamp('sent_at')->nullable();
             $table->timestamp('accepted_at')->nullable();
             $table->timestamps();
 
             $table->index(['invoice_number', 'customer_id']);
             $table->index('status');
-            $table->index('converted_to_order_id');
+//            $table->index('converted_to_order_id');
         });
     }
 

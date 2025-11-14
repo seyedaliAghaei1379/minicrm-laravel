@@ -10,27 +10,19 @@ return new class extends Migration
     {
         Schema::create('products', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->string('sku')->unique(); // کد منحصربه‌فرد محصول
-            $table->text('description')->nullable(); // توضیحات محصول
-            $table->decimal('price', 12, 2); // قیمت
-            $table->decimal('cost_price', 12, 2)->nullable(); // قیمت تمام شده
-            $table->integer('stock_quantity')->default(0); // موجودی
-            $table->integer('min_stock')->default(5); // حداقل موجودی هشدار
-            $table->string('category')->nullable(); // دسته‌بندی
-            $table->string('unit')->default('عدد'); // واحد اندازه‌گیری
-            $table->boolean('is_active')->default(true); // فعال/غیرفعال
-            $table->text('notes')->nullable(); // توضیحات اضافی
-            $table->string('image')->nullable(); // تصویر محصول
-            $table->unsignedBigInteger('supplier_id')->nullable();
+            $table->string('product_code', 50)->unique()->comment('کد محصول');
+            $table->string('name')->comment('نام محصول');
+            $table->text('description')->nullable()->comment('توضیحات');
+            $table->string('category')->nullable()->comment('دسته‌بندی');
+            $table->string('unit', 50)->default('عدد')->comment('واحد اندازه‌گیری');
+            $table->integer('min_stock_alert')->default(5)->comment('حداقل موجودی برای هشدار');
+            $table->string('image')->nullable()->comment('تصویر محصول');
+            $table->boolean('is_active')->default(true)->comment('وضعیت فعال/غیرفعال');
+            $table->text('notes')->nullable()->comment('یادداشت');
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->foreign('supplier_id')
-                ->references('id')->on('suppliers')
-                ->nullOnDelete();
-
-            // ایندکس‌ها برای جستجوی بهتر
-            $table->index(['sku', 'name']);
+            $table->index(['product_code', 'name']);
             $table->index('category');
             $table->index('is_active');
         });
