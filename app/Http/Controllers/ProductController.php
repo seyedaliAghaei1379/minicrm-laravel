@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
+    private $locations = ['انبار A', 'انبار B', 'انبار C', 'قفسه ۱', 'قفسه ۲', 'سردخانه'];
+
     /**
      * Display a listing of the resource.
      */
@@ -76,8 +80,9 @@ class ProductController extends Controller
         $suppliers = Supplier::all();
         $categories = ['الکترونیکی', 'پوشاک', 'خواروبار', 'لوازم خانگی', 'کالای دیجیتال', 'سایر'];
         $units = ['عدد', 'کیلوگرم', 'گرم', 'لیتر', 'متر', 'کارتن', 'بسته'];
+        $locations = $this->locations;
 
-        return view('products.create', compact('suppliers', 'categories', 'units'));
+        return view('products.create', compact('suppliers', 'categories', 'units', 'locations'));
     }
 
     /**
@@ -95,23 +100,56 @@ class ProductController extends Controller
             'min_stock' => 'required|integer|min:0',
             'category' => 'nullable|string|max:255',
             'unit' => 'required|string|max:50',
-            'is_active' => 'boolean',
+            'warehouse_id' => 'required|string|max:255',
             'notes' => 'nullable|string|max:1000',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'supplier_id' => 'nullable|exists:suppliers,id',
         ]);
 
-        // آپلود تصویر
-        if ($request->hasFile('image')) {
-            $validated['image'] = $request->file('image')->store('products', 'public');
+        DB::beginTransaction();
+
+        try {
+            // آپلود تصویر
+            if ($request->hasFile('image')) {
+                $validated['image'] = $request->file('image')->store('products', 'public');
+            }
+
+            // مدیریت فیلد is_active
+            $validated['is_active'] = $request->has('is_active');
+
+            // ایجاد محصول
+            $product = Product::create($validated);
+
+            // ایجاد خودکار رکورد انبار
+            Inventory::create([
+                'product_id' => $product->id,
+                'quantity' => $validated['stock_quantity'],
+                'min_stock' => $validated['min_stock'],
+                'max_stock' => $validated['min_stock'] * 3,
+                'location' => $validated['warehouse_id'],
+                'batch_number' => null,
+                'expiry_date' => null,
+                'cost_price' => $validated['cost_price'] ?? 0,
+                'notes' => 'ایجاد خودکار از محصول - ' . now()->format('Y/m/d H:i')
+            ]);
+
+            DB::commit();
+
+            return redirect()->route('products.index')
+                ->with('success', 'محصول و موجودی انبار با موفقیت ایجاد شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            // حذف تصویر در صورت خطا
+            if (isset($validated['image'])) {
+                Storage::disk('public')->delete($validated['image']);
+            }
+
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'خطا در ایجاد محصول: ' . $e->getMessage());
         }
-
-        $validated['is_active'] = $request->has('is_active');
-
-        Product::create($validated);
-
-        return redirect()->route('products.index')
-            ->with('success', 'محصول با موفقیت ایجاد شد.');
     }
 
     /**
@@ -128,12 +166,13 @@ class ProductController extends Controller
      */
     public function edit(string $id): View
     {
-        $product = Product::findOrFail($id);
+        $product = Product::with('inventory')->findOrFail($id);
         $suppliers = Supplier::all();
         $categories = ['الکترونیکی', 'پوشاک', 'خواروبار', 'لوازم خانگی', 'کالای دیجیتال', 'سایر'];
         $units = ['عدد', 'کیلوگرم', 'گرم', 'لیتر', 'متر', 'کارتن', 'بسته'];
+        $locations = $this->locations;
 
-        return view('products.edit', compact('product', 'suppliers', 'categories', 'units'));
+        return view('products.edit', compact('product', 'suppliers', 'categories', 'units', 'locations'));
     }
 
     /**
@@ -153,27 +192,69 @@ class ProductController extends Controller
             'min_stock' => 'required|integer|min:0',
             'category' => 'nullable|string|max:255',
             'unit' => 'required|string|max:50',
-            'is_active' => 'boolean',
+            'warehouse_id' => 'required|string|max:255',
             'notes' => 'nullable|string|max:1000',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
             'supplier_id' => 'nullable|exists:suppliers,id',
         ]);
 
-        // آپلود تصویر جدید
-        if ($request->hasFile('image')) {
-            // حذف تصویر قبلی
-            if ($product->image) {
-                Storage::disk('public')->delete($product->image);
+        DB::beginTransaction();
+
+        try {
+            // آپلود تصویر جدید
+            if ($request->hasFile('image')) {
+                // حذف تصویر قبلی
+                if ($product->image) {
+                    Storage::disk('public')->delete($product->image);
+                }
+                $validated['image'] = $request->file('image')->store('products', 'public');
             }
-            $validated['image'] = $request->file('image')->store('products', 'public');
+
+            // مدیریت فیلد is_active
+            $validated['is_active'] = $request->has('is_active');
+
+            // بروزرسانی محصول
+            $product->update($validated);
+
+            // بروزرسانی انبار
+            $inventory = Inventory::where('product_id', $product->id)->first();
+
+            if ($inventory) {
+                $inventory->update([
+                    'quantity' => $validated['stock_quantity'],
+                    'min_stock' => $validated['min_stock'],
+                    'max_stock' => $validated['min_stock'] * 3,
+                    'location' => $validated['warehouse_id'],
+                    'cost_price' => $validated['cost_price'] ?? 0,
+                    'notes' => 'بروزرسانی از محصول - ' . now()->format('Y/m/d H:i')
+                ]);
+            } else {
+                // اگر رکورد انبار وجود نداشت، ایجاد کن
+                Inventory::create([
+                    'product_id' => $product->id,
+                    'quantity' => $validated['stock_quantity'],
+                    'min_stock' => $validated['min_stock'],
+                    'max_stock' => $validated['min_stock'] * 3,
+                    'location' => $validated['warehouse_id'],
+                    'batch_number' => null,
+                    'expiry_date' => null,
+                    'cost_price' => $validated['cost_price'] ?? 0,
+                    'notes' => 'ایجاد خودکار در حین ویرایش - ' . now()->format('Y/m/d H:i')
+                ]);
+            }
+
+            DB::commit();
+
+            return redirect()->route('products.index')
+                ->with('success', 'محصول و موجودی انبار با موفقیت بروزرسانی شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'خطا در بروزرسانی محصول: ' . $e->getMessage());
         }
-
-        $validated['is_active'] = $request->has('is_active');
-
-        $product->update($validated);
-
-        return redirect()->route('products.index')
-            ->with('success', 'محصول با موفقیت بروزرسانی شد.');
     }
 
     /**
@@ -183,15 +264,31 @@ class ProductController extends Controller
     {
         $product = Product::findOrFail($id);
 
-        // حذف تصویر
-        if ($product->image) {
-            Storage::disk('public')->delete($product->image);
+        DB::beginTransaction();
+
+        try {
+            // حذف تصویر
+            if ($product->image) {
+                Storage::disk('public')->delete($product->image);
+            }
+
+            // حذف رکوردهای انبار مرتبط
+            Inventory::where('product_id', $product->id)->delete();
+
+            // حذف محصول
+            $product->delete();
+
+            DB::commit();
+
+            return redirect()->route('products.index')
+                ->with('success', 'محصول و موجودی انبار با موفقیت حذف شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()->back()
+                ->with('error', 'خطا در حذف محصول: ' . $e->getMessage());
         }
-
-        $product->delete();
-
-        return redirect()->route('products.index')
-            ->with('success', 'محصول با موفقیت حذف شد.');
     }
 
     /**
@@ -218,9 +315,30 @@ class ProductController extends Controller
             'stock_quantity' => 'required|integer|min:0',
         ]);
 
-        $product->update(['stock_quantity' => $request->stock_quantity]);
+        DB::beginTransaction();
 
-        return redirect()->back()
-            ->with('success', 'موجودی محصول با موفقیت بروزرسانی شد.');
+        try {
+            $product->update(['stock_quantity' => $request->stock_quantity]);
+
+            // بروزرسانی انبار
+            $inventory = Inventory::where('product_id', $product->id)->first();
+            if ($inventory) {
+                $inventory->update([
+                    'quantity' => $request->stock_quantity,
+                    'notes' => 'بروزرسانی سریع - ' . now()->format('Y/m/d H:i')
+                ]);
+            }
+
+            DB::commit();
+
+            return redirect()->back()
+                ->with('success', 'موجودی محصول و انبار با موفقیت بروزرسانی شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()->back()
+                ->with('error', 'خطا در بروزرسانی موجودی: ' . $e->getMessage());
+        }
     }
 }
