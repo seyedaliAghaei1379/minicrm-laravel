@@ -272,11 +272,11 @@
                                     <select name="payment_method" id="payment_method"
                                             class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                                         <option value="">انتخاب روش پرداخت</option>
-                                        @foreach($paymentMethods as $method)
-                                            <option value="{{ $method }}" {{ old('payment_method') == $method ? 'selected' : '' }}>
-                                                {{ $method }}
-                                            </option>
-                                        @endforeach
+                                        <option value="cash">نقدی</option>
+                                        <option value="card">کارت</option>
+                                        <option value="transfer">حواله</option>
+                                        <option value="check">چک</option>
+                                        <option value="other">سایر</option>
                                     </select>
                                 </div>
                             </div>

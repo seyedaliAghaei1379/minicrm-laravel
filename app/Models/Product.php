@@ -108,13 +108,13 @@ class Product extends Model
     // Accessors
     // ==========================================
 
-    /**
-     * مجموع موجودی در تمام انبارها
-     */
-    public function getTotalStockAttribute(): float
-    {
-        return (float) $this->currentInventory()->sum('quantity');
-    }
+//    /**
+//     * مجموع موجودی در تمام انبارها
+//     */
+//    public function getTotalStockAttribute(): float
+//    {
+//        return (float) $this->currentInventory()->sum('quantity');
+//    }
 
     /**
      * میانگین قیمت تمام شده (Weighted Average)

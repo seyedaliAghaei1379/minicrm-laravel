@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Traits\HasStatus;
 use App\Traits\HasAuditLog;
 use App\Traits\Searchable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Customer extends Model
 {
-    use HasFactory, SoftDeletes, HasStatus, HasAuditLog, Searchable;
+    use HasFactory, SoftDeletes, HasAuditLog, Searchable;
 
     protected $fillable = [
         'name',
@@ -26,13 +25,13 @@ class Customer extends Model
         'company_name',
         'economic_code',
         'registration_number',
-        'type', // individual, company
+        'type',
         'credit_limit',
         'balance',
         'points',
         'birth_date',
         'notes',
-        'status', // active, inactive, blocked
+        'status',      // 🔹 اضافه شد
     ];
 
     protected $casts = [
@@ -40,33 +39,10 @@ class Customer extends Model
         'balance' => 'decimal:2',
         'points' => 'integer',
         'birth_date' => 'date',
+        'status' => 'string', // 🔹 enum (active, inactive, suspended)
     ];
 
     protected $searchable = ['name', 'email', 'phone', 'mobile', 'company_name', 'national_code'];
-
-    /**
-     * برچسب‌های وضعیت
-     */
-    protected function getStatusLabels(): array
-    {
-        return [
-            'active' => 'فعال',
-            'inactive' => 'غیرفعال',
-            'blocked' => 'مسدود شده',
-        ];
-    }
-
-    /**
-     * وضعیت‌های مجاز برای تغییر
-     */
-    protected function getAllowedStatusTransitions(): array
-    {
-        return [
-            'active' => ['inactive', 'blocked'],
-            'inactive' => ['active', 'blocked'],
-            'blocked' => ['active'],
-        ];
-    }
 
     // ==========================================
     // Relations
@@ -89,6 +65,16 @@ class Customer extends Model
     public function scopeActive($query)
     {
         return $query->where('status', 'active');
+    }
+
+    public function scopeInactive($query)
+    {
+        return $query->where('status', 'inactive');
+    }
+
+    public function scopeSuspended($query)
+    {
+        return $query->where('status', 'suspended');
     }
 
     public function scopeByType($query, string $type)
@@ -130,17 +116,27 @@ class Customer extends Model
 
     public function getStatusColorAttribute(): string
     {
-        return match($this->status) {
+        return match ($this->status) {
             'active' => 'green',
             'inactive' => 'gray',
-            'blocked' => 'red',
-            default => 'gray'
+            'suspended' => 'orange',
+            default => 'gray',
+        };
+    }
+
+    public function getStatusTextAttribute(): string
+    {
+        return match ($this->status) {
+            'active' => 'فعال',
+            'inactive' => 'غیرفعال',
+            'suspended' => 'معلق',
+            default => 'نامشخص',
         };
     }
 
     public function getCreditStatusAttribute(): string
     {
-        if ($this->balance > $this->credit_limit) {
+        if ($this->balance > $this->credit_limit && $this->credit_limit > 0) {
             return 'over_limit';
         } elseif ($this->balance > 0) {
             return 'in_debt';
@@ -150,21 +146,21 @@ class Customer extends Model
 
     public function getCreditStatusColorAttribute(): string
     {
-        return match($this->credit_status) {
+        return match ($this->credit_status) {
             'over_limit' => 'red',
             'in_debt' => 'orange',
             'healthy' => 'green',
-            default => 'gray'
+            default => 'gray',
         };
     }
 
     public function getCreditStatusTextAttribute(): string
     {
-        return match($this->credit_status) {
+        return match ($this->credit_status) {
             'over_limit' => 'بیش از سقف اعتبار',
             'in_debt' => 'بدهکار',
             'healthy' => 'سالم',
-            default => 'نامشخص'
+            default => 'نامشخص',
         };
     }
 
@@ -172,9 +168,6 @@ class Customer extends Model
     // Methods
     // ==========================================
 
-    /**
-     * افزایش بدهی
-     */
     public function increaseBalance(float $amount, ?string $description = null): bool
     {
         $this->balance += $amount;
@@ -190,9 +183,6 @@ class Customer extends Model
         return $saved;
     }
 
-    /**
-     * کاهش بدهی
-     */
     public function decreaseBalance(float $amount, ?string $description = null): bool
     {
         $this->balance = max(0, $this->balance - $amount);
@@ -208,12 +198,43 @@ class Customer extends Model
         return $saved;
     }
 
-    /**
-     * افزایش امتیاز
-     */
     public function addPoints(int $points): bool
     {
         $this->points += $points;
         return $this->save();
+    }
+
+    // ==========================================
+    // Status management
+    // ==========================================
+
+    public function activate(): bool
+    {
+        $this->status = 'active';
+        $saved = $this->save();
+        if ($saved) {
+            $this->logAction('activated', 'فعال شدن مشتری');
+        }
+        return $saved;
+    }
+
+    public function suspend(?string $reason = null): bool
+    {
+        $this->status = 'suspended';
+        $saved = $this->save();
+        if ($saved) {
+            $this->logAction('suspended', $reason ?? 'تعلیق مشتری');
+        }
+        return $saved;
+    }
+
+    public function deactivate(): bool
+    {
+        $this->status = 'inactive';
+        $saved = $this->save();
+        if ($saved) {
+            $this->logAction('deactivated', 'غیرفعال شدن مشتری');
+        }
+        return $saved;
     }
 }

@@ -10,9 +10,16 @@ return new class extends Migration
     {
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->id();
-            $table->string('table_name', 50)->comment('نام جدول');
-            $table->unsignedBigInteger('record_id')->comment('شناسه رکورد');
-            $table->enum('action', ['INSERT', 'UPDATE', 'DELETE'])->comment('نوع عملیات');
+
+            // فیلدهای اصلی
+            $table->string('table_name', 50)->nullable()->comment('نام جدول');
+            $table->unsignedBigInteger('record_id')->nullable()->comment('شناسه رکورد');
+            $table->enum('action', ['INSERT', 'UPDATE', 'DELETE', 'created', 'updated', 'deleted'])->comment('نوع عملیات');
+
+            // فیلدهای اضافی برای پکیج Auditing
+            $table->text('description')->nullable()->comment('توضیحات');
+            $table->morphs('auditable'); // این خط auditable_id و auditable_type رو می‌سازه
+
             $table->json('old_values')->nullable()->comment('مقادیر قبلی');
             $table->json('new_values')->nullable()->comment('مقادیر جدید');
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();

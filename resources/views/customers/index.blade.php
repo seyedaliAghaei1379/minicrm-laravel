@@ -140,6 +140,7 @@
                             <option value="">همه وضعیت‌ها</option>
                             <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>فعال</option>
                             <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
+                            <option value="blocked" {{ request('status') == 'blocked' ? 'selected' : '' }}>مسدود شده</option>
                             <option value="debtor" {{ request('status') == 'debtor' ? 'selected' : '' }}>بدهکار</option>
                             <option value="over_limit" {{ request('status') == 'over_limit' ? 'selected' : '' }}>بیش از سقف</option>
                         </select>
@@ -250,18 +251,30 @@
                                         سقف: {{ number_format($customer->credit_limit) }}
                                     </span>
                                     @endif
+                                    <!-- نمایش وضعیت اعتبار -->
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
+                                        {{ $customer->credit_status_color == 'green' ? 'bg-green-100 text-green-800' :
+                                           ($customer->credit_status_color == 'orange' ? 'bg-orange-100 text-orange-800' :
+                                           'bg-red-100 text-red-800') }}">
+                                        {{ $customer->credit_status_text }}
+                                    </span>
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="flex flex-col gap-1">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $customer->is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
-                                    {{ $customer->is_active ? 'فعال' : 'غیرفعال' }}
-                                </span>
-                                    @if($customer->balance > $customer->credit_limit && $customer->credit_limit > 0)
-                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-                                        بیش از سقف
+                                    <!-- وضعیت اصلی -->
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                        {{ $customer->status_color == 'green' ? 'bg-green-100 text-green-800' :
+                                           ($customer->status_color == 'gray' ? 'bg-gray-100 text-gray-800' :
+                                           'bg-red-100 text-red-800') }}">
+                                        {{ $customer->status == 'active' ? 'فعال' :
+                                           ($customer->status == 'inactive' ? 'غیرفعال' : 'مسدود شده') }}
                                     </span>
-                                    @endif
+
+                                    <!-- وضعیت فعال/غیرفعال -->
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $customer->is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
+                                        {{ $customer->is_active ? 'فعال' : 'غیرفعال' }}
+                                    </span>
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap text-sm font-medium">
@@ -281,6 +294,25 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
                                         </svg>
                                     </a>
+
+                                    <!-- دکمه تغییر وضعیت -->
+                                    <form action="{{ route('customers.toggle-status', $customer->id) }}"
+                                          method="POST" class="inline">
+                                        @csrf
+                                        <button type="submit"
+                                                class="text-{{ $customer->is_active ? 'orange' : 'green' }}-600 hover:text-{{ $customer->is_active ? 'orange' : 'green' }}-900 bg-{{ $customer->is_active ? 'orange' : 'green' }}-50 hover:bg-{{ $customer->is_active ? 'orange' : 'green' }}-100 p-2 rounded-lg transition-colors"
+                                                title="{{ $customer->is_active ? 'غیرفعال کردن' : 'فعال کردن' }}">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                @if($customer->is_active)
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                                @else
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                                @endif
+                                            </svg>
+                                        </button>
+                                    </form>
+
                                     <form action="{{ route('customers.destroy', $customer->id) }}"
                                           method="POST" class="inline">
                                         @csrf
@@ -323,16 +355,16 @@
 
             <!-- Pagination -->
             @if($customers->hasPages())
-                <div class="px-5 py-4 border-t border-gray-200 ">
+                <div class="px-5 py-4 border-t border-gray-200">
                     <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
                         <!-- اطلاعات صفحه -->
-                        <div class="text-sm text-gray-600 ">
+                        <div class="text-sm text-gray-600">
                             نمایش
-                            <span class="font-medium text-gray-800 ">{{ $customers->firstItem() }}</span>
+                            <span class="font-medium text-gray-800">{{ $customers->firstItem() }}</span>
                             تا
-                            <span class="font-medium text-gray-800 ">{{ $customers->lastItem() }}</span>
+                            <span class="font-medium text-gray-800">{{ $customers->lastItem() }}</span>
                             از
-                            <span class="font-medium text-gray-800 ">{{ $customers->total() }}</span>
+                            <span class="font-medium text-gray-800">{{ $customers->total() }}</span>
                             نتیجه
                         </div>
 
@@ -342,8 +374,8 @@
                             <a href="{{ $customers->previousPageUrl() ?: '#' }}"
                                class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-all duration-200
                           {{ $customers->onFirstPage()
-                             ? 'bg-gray-100  border-gray-300  text-gray-400  cursor-not-allowed'
-                             : 'bg-white  border-gray-300  text-gray-700  hover:bg-gray-50 -700 hover:border-blue-500 -400 hover:text-blue-600 -400' }}">
+                             ? 'bg-gray-100 border-gray-300 text-gray-400 cursor-not-allowed'
+                             : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-blue-500 hover:text-blue-600' }}">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                 </svg>
@@ -363,12 +395,12 @@
                                 @if($start > 1)
                                     <a href="{{ $customers->url(1) }}"
                                        class="px-3 py-2 text-sm font-medium rounded-lg border transition-all duration-200
-                                  bg-white  border-gray-300  text-gray-700
-                                  hover:bg-gray-50  hover:border-blue-500 ">
+                                  bg-white border-gray-300 text-gray-700
+                                  hover:bg-gray-50 hover:border-blue-500">
                                         1
                                     </a>
                                     @if($start > 2)
-                                        <span class="px-2 py-2 text-gray-400 ">...</span>
+                                        <span class="px-2 py-2 text-gray-400">...</span>
                                     @endif
                                 @endif
 
@@ -378,7 +410,7 @@
                                        class="px-3 py-2 text-sm font-medium rounded-lg border transition-all duration-200 min-w-[40px] text-center
                                   {{ $i == $current
                                      ? 'bg-blue-500 border-blue-500 text-white shadow-lg shadow-blue-500/25'
-                                     : 'bg-white  border-gray-300  text-gray-700  hover:bg-gray-50  hover:border-blue-500 ' }}">
+                                     : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-blue-500' }}">
                                         {{ $i }}
                                     </a>
                                 @endfor
@@ -386,12 +418,12 @@
                                 <!-- صفحه آخر -->
                                 @if($end < $last)
                                     @if($end < $last - 1)
-                                        <span class="px-2 py-2 text-gray-400 ">...</span>
+                                        <span class="px-2 py-2 text-gray-400">...</span>
                                     @endif
                                     <a href="{{ $customers->url($last) }}"
                                        class="px-3 py-2 text-sm font-medium rounded-lg border transition-all duration-200
-                                  bg-white  border-gray-300  text-gray-700
-                                  hover:bg-gray-50  hover:border-blue-500 ">
+                                  bg-white border-gray-300 text-gray-700
+                                  hover:bg-gray-50 hover:border-blue-500">
                                         {{ $last }}
                                     </a>
                                 @endif
@@ -401,8 +433,8 @@
                             <a href="{{ $customers->nextPageUrl() ?: '#' }}"
                                class="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-all duration-200
                           {{ !$customers->hasMorePages()
-                             ? 'bg-gray-100  border-gray-300  text-gray-400  cursor-not-allowed'
-                             : 'bg-white  border-gray-300  text-gray-700  hover:bg-gray-50  hover:border-blue-500  hover:text-blue-600 ' }}">
+                             ? 'bg-gray-100 border-gray-300 text-gray-400 cursor-not-allowed'
+                             : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-blue-500 hover:text-blue-600' }}">
                                 بعدی
                                 <svg class="w-4 h-4 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
@@ -411,9 +443,9 @@
                         </div>
 
                         <!-- انتخاب تعداد آیتم در صفحه -->
-                        <div class="flex items-center gap-2 text-sm text-gray-600 ">
+                        <div class="flex items-center gap-2 text-sm text-gray-600">
                             <span>نمایش در هر صفحه:</span>
-                            <select class="text-sm border border-gray-300  rounded-lg px-3 py-1.5 bg-white  text-gray-700  focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <select class="text-sm border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                                 <option value="15" {{ request('per_page', 15) == 15 ? 'selected' : '' }}>15</option>
                                 <option value="25" {{ request('per_page') == 25 ? 'selected' : '' }}>25</option>
                                 <option value="50" {{ request('per_page') == 50 ? 'selected' : '' }}>50</option>

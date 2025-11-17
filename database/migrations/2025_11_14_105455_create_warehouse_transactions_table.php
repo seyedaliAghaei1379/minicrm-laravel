@@ -40,7 +40,9 @@ return new class extends Migration
             $table->text('notes')->nullable();
 
             $table->timestamp('approved_at')->nullable();
+            $table->softDeletes();
             $table->timestamps();
+
 
             $table->index(['status', 'transaction_date']);
             $table->index(['product_id', 'warehouse_id']);

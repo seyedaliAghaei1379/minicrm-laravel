@@ -9,6 +9,8 @@ use App\Traits\HasTax;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class Order extends Model
 {
@@ -18,43 +20,45 @@ class Order extends Model
         'order_number',
         'customer_id',
         'warehouse_id',
-        'order_date',
-        'delivery_date',
-        'status', // draft, pending, confirmed, processing, shipped, delivered, cancelled
-        'payment_status', // unpaid, partial, paid, refunded
+        'ordered_at',
+        'shipped_at',
+        'delivered_at',
+        'status',
+        'payment_status',
         'subtotal',
-        'discount_type', // fixed, percentage
-        'discount_value',
-        'discount_amount',
-        'tax_rate',
-        'tax_amount',
+        'total_price',
+        'discount',
+        'tax',
         'shipping_cost',
-        'total',
-        'total_cost', // مجموع COGS
-        'gross_profit', // سود ناخالص
-        'profit_margin', // درصد حاشیه سود
+        'final_price',
+        'total_cost',
+        'gross_profit',
+        'profit_margin',
         'payment_method',
+        'shipping_address',
+        'billing_address',
         'notes',
+        'customer_notes',
         'created_by',
     ];
 
     protected $casts = [
-        'order_date' => 'date',
-        'delivery_date' => 'date',
+        'ordered_at' => 'datetime',
+        'shipped_at' => 'datetime',
+        'delivered_at' => 'datetime',
         'subtotal' => 'decimal:2',
-        'discount_value' => 'decimal:2',
-        'discount_amount' => 'decimal:2',
-        'tax_rate' => 'decimal:2',
-        'tax_amount' => 'decimal:2',
+        'total_price' => 'decimal:2',
+        'discount' => 'decimal:2',
+        'tax' => 'decimal:2',
         'shipping_cost' => 'decimal:2',
-        'total' => 'decimal:2',
+        'final_price' => 'decimal:2',
         'total_cost' => 'decimal:2',
         'gross_profit' => 'decimal:2',
         'profit_margin' => 'decimal:2',
     ];
 
     // ==========================================
-    // Relations
+    // Relationships
     // ==========================================
 
     public function customer()
@@ -67,11 +71,6 @@ class Order extends Model
         return $this->belongsTo(Warehouse::class);
     }
 
-    public function creator()
-    {
-        return $this->belongsTo(User::class, 'created_by');
-    }
-
     public function items()
     {
         return $this->hasMany(OrderItem::class);
@@ -79,258 +78,557 @@ class Order extends Model
 
     public function transactions()
     {
-        return $this->hasMany(WarehouseTransaction::class);
+        return $this->morphMany(WarehouseTransaction::class, 'reference');
     }
 
-    public function payments()
+    public function fifoBatches()
     {
-        return $this->hasMany(Payment::class);
+        return $this->hasMany(FifoBatch::class);
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     // ==========================================
     // Scopes
     // ==========================================
 
-    public function scopeByStatus($query, string $status)
-    {
-        return $query->where('status', $status);
-    }
-
-    public function scopeByPaymentStatus($query, string $paymentStatus)
-    {
-        return $query->where('payment_status', $paymentStatus);
-    }
-
     public function scopeByDateRange($query, $startDate, $endDate)
     {
-        return $query->whereBetween('order_date', [$startDate, $endDate]);
+        return $query->whereBetween('ordered_at', [$startDate, $endDate]);
     }
 
     public function scopePending($query)
     {
-        return $query->whereIn('status', ['draft', 'pending', 'confirmed']);
+        return $query->where('status', 'pending');
+    }
+
+    public function scopeProcessing($query)
+    {
+        return $query->where('status', 'processing');
+    }
+
+    public function scopeShipped($query)
+    {
+        return $query->where('status', 'shipped');
+    }
+
+    public function scopeDelivered($query)
+    {
+        return $query->where('status', 'delivered');
+    }
+
+    public function scopeCancelled($query)
+    {
+        return $query->where('status', 'cancelled');
     }
 
     public function scopeCompleted($query)
     {
-        return $query->whereIn('status', ['delivered']);
+        return $query->where('status', 'delivered');
+    }
+
+    public function scopePaid($query)
+    {
+        return $query->where('payment_status', 'paid');
     }
 
     public function scopeUnpaid($query)
     {
-        return $query->whereIn('payment_status', ['unpaid', 'partial']);
+        return $query->whereIn('payment_status', ['pending', 'failed']);
+    }
+
+    public function scopeByWarehouse($query, $warehouseId)
+    {
+        return $query->where('warehouse_id', $warehouseId);
+    }
+
+    public function scopeByCustomer($query, $customerId)
+    {
+        return $query->where('customer_id', $customerId);
     }
 
     // ==========================================
-    // Accessors
+    // Accessors & Mutators
     // ==========================================
 
-    public function getStatusTextAttribute(): string
+    public function getStatusBadgeAttribute()
     {
-        return match($this->status) {
-            'draft' => 'پیش‌نویس',
-            'pending' => 'در انتظار تایید',
-            'confirmed' => 'تایید شده',
-            'processing' => 'در حال پردازش',
-            'shipped' => 'ارسال شده',
-            'delivered' => 'تحویل داده شده',
-            'cancelled' => 'لغو شده',
-            default => 'نامشخص'
+        return match ($this->status) {
+            'pending' => '<span class="badge bg-warning text-dark">در انتظار</span>',
+            'processing' => '<span class="badge bg-info">در حال پردازش</span>',
+            'shipped' => '<span class="badge bg-primary">ارسال شده</span>',
+            'delivered' => '<span class="badge bg-success">تحویل داده شده</span>',
+            'cancelled' => '<span class="badge bg-danger">لغو شده</span>',
+            default => '<span class="badge bg-secondary">نامشخص</span>',
         };
     }
 
-    public function getStatusColorAttribute(): string
+    public function getPaymentStatusBadgeAttribute()
     {
-        return match($this->status) {
-            'draft' => 'gray',
-            'pending' => 'yellow',
-            'confirmed' => 'blue',
-            'processing' => 'purple',
-            'shipped' => 'indigo',
-            'delivered' => 'green',
-            'cancelled' => 'red',
-            default => 'gray'
+        return match ($this->payment_status) {
+            'paid' => '<span class="badge bg-success">پرداخت شده</span>',
+            'pending' => '<span class="badge bg-warning text-dark">در انتظار پرداخت</span>',
+            'failed' => '<span class="badge bg-danger">پرداخت ناموفق</span>',
+            'refunded' => '<span class="badge bg-info">بازگشت داده شده</span>',
+            default => '<span class="badge bg-secondary">نامشخص</span>',
         };
     }
 
-    public function getPaymentStatusTextAttribute(): string
+    public function getFormattedOrderedAtAttribute()
     {
-        return match($this->payment_status) {
-            'unpaid' => 'پرداخت نشده',
-            'partial' => 'پرداخت جزئی',
-            'paid' => 'پرداخت شده',
-            'refunded' => 'مرجوع شده',
-            default => 'نامشخص'
-        };
+        return $this->ordered_at ? verta($this->ordered_at)->format('Y/m/d H:i') : '-';
     }
 
-    public function getPaymentStatusColorAttribute(): string
+    public function getFormattedShippedAtAttribute()
     {
-        return match($this->payment_status) {
-            'unpaid' => 'red',
-            'partial' => 'orange',
-            'paid' => 'green',
-            'refunded' => 'purple',
-            default => 'gray'
-        };
+        return $this->shipped_at ? verta($this->shipped_at)->format('Y/m/d H:i') : '-';
     }
 
-    /**
-     * مبلغ پرداخت شده
-     */
-    public function getPaidAmountAttribute(): float
+    public function getFormattedDeliveredAtAttribute()
     {
-        return (float) $this->payments()->where('status', 'completed')->sum('amount');
-    }
-
-    /**
-     * مانده بدهی
-     */
-    public function getRemainingAmountAttribute(): float
-    {
-        return max(0, $this->total - $this->paid_amount);
-    }
-
-    /**
-     * آیا سفارش قابل ویرایش است؟
-     */
-    public function getIsEditableAttribute(): bool
-    {
-        return in_array($this->status, ['draft', 'pending']);
-    }
-
-    /**
-     * آیا سفارش قابل لغو است؟
-     */
-    public function getIsCancellableAttribute(): bool
-    {
-        return in_array($this->status, ['draft', 'pending', 'confirmed']);
+        return $this->delivered_at ? verta($this->delivered_at)->format('Y/m/d H:i') : '-';
     }
 
     // ==========================================
-    // Methods
+    // Business Logic Methods
     // ==========================================
 
     /**
-     * محاسبه مجدد مبالغ سفارش
+     * محاسبه مجموع مبالغ سفارش
      */
-    public function recalculate(): void
+    public function calculateTotals(): void
     {
-        $items = $this->items()->get();
+        // محاسبه subtotal از آیتم‌ها
+        $this->subtotal = $this->items->sum(function ($item) {
+            return $item->quantity * $item->unit_price;
+        });
 
-        $this->subtotal = $items->sum('subtotal');
-        $this->total_cost = $items->sum('total_cost');
+        // محاسبه total_price (قبل از تخفیف و مالیات)
+        $this->total_price = $this->subtotal;
 
-        // محاسبه تخفیف
-        $this->discount_amount = $this->calculateDiscountAmount($this->subtotal);
+        // محاسبه final_price (بعد از تخفیف، مالیات و هزینه ارسال)
+        $this->final_price = $this->total_price - $this->discount + $this->tax + $this->shipping_cost;
 
-        // مبلغ پس از تخفیف
-        $amountAfterDiscount = $this->subtotal - $this->discount_amount;
+        // محاسبه total_cost از cost_price آیتم‌ها
+        $this->total_cost = $this->items->sum(function ($item) {
+            return $item->quantity * ($item->cost_price ?? 0);
+        });
 
-        // محاسبه مالیات
-        $this->tax_amount = $this->calculateTaxAmount($amountAfterDiscount);
+        // محاسبه سود ناخالص
+        $this->gross_profit = $this->final_price - $this->total_cost;
 
-        // مجموع نهایی
-        $this->total = $amountAfterDiscount + $this->tax_amount + ($this->shipping_cost ?? 0);
-
-        // محاسبه سود
-        $this->gross_profit = $this->total - $this->total_cost - ($this->shipping_cost ?? 0);
-
-        // محاسبه حاشیه سود
-        $this->profit_margin = $this->total > 0
-            ? round(($this->gross_profit / $this->total) * 100, 2)
+        // محاسبه درصد سود
+        $this->profit_margin = $this->final_price > 0
+            ? round(($this->gross_profit / $this->final_price) * 100, 2)
             : 0;
 
         $this->save();
     }
 
     /**
-     * تایید سفارش و کاهش موجودی
+     * بررسی موجودی کافی برای سفارش
      */
-    public function confirm(): bool
+    public function checkInventoryAvailability(): array
     {
-        if ($this->status !== 'pending') {
-            throw new \Exception('فقط سفارشات در انتظار تایید قابل تایید هستند.');
-        }
+        $unavailableItems = [];
 
-        // بررسی موجودی
         foreach ($this->items as $item) {
-            if (!$item->product->isAvailable($item->quantity, $this->warehouse_id)) {
-                throw new \Exception("موجودی کافی برای محصول {$item->product->name} وجود ندارد.");
+            $inventory = Inventory::where('product_id', $item->product_id)
+                ->where('warehouse_id', $this->warehouse_id)
+                ->first();
+
+            $availableQty = $inventory ? $inventory->quantity : 0;
+
+            if ($availableQty < $item->quantity) {
+                $unavailableItems[] = [
+                    'product' => $item->product->name,
+                    'requested' => $item->quantity,
+                    'available' => $availableQty,
+                    'shortage' => $item->quantity - $availableQty,
+                ];
             }
         }
 
-        $this->status = 'confirmed';
-        return $this->save();
+        return $unavailableItems;
+    }
+
+    // ==========================================
+    // FIFO Methods (هسته اصلی سیستم)
+    // ==========================================
+
+    /**
+     * کاهش موجودی بر اساس FIFO و محاسبه هزینه
+     */
+    public function decreaseInventoryByFifo(): void
+    {
+        DB::transaction(function () {
+            foreach ($this->items as $item) {
+                $this->processFifoForItem($item);
+            }
+
+            // محاسبه مجدد totals بعد از به‌روزرسانی cost_price ها
+            $this->calculateTotals();
+        });
     }
 
     /**
-     * لغو سفارش
+     * پردازش FIFO برای یک آیتم سفارش
      */
-    public function cancel(string $reason = null): bool
+    private function processFifoForItem($item): void
     {
-        if (!$this->is_cancellable) {
-            throw new \Exception('این سفارش قابل لغو نیست.');
+        $remainingQty = $item->quantity;
+        $warehouseId = $this->warehouse_id;
+        $totalCost = 0;
+
+        // دریافت بچ‌های موجود به ترتیب FIFO (قدیمی‌ترین اول)
+        $batches = WarehouseTransaction::where('warehouse_id', $warehouseId)
+            ->where('product_id', $item->product_id)
+            ->where('transaction_type', 'in')
+            ->where('quantity', '>', 0)
+            ->where('status', 'completed')
+            ->orderBy('transaction_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->lockForUpdate()
+            ->get();
+
+        // بررسی موجودی کافی
+        $totalAvailable = $batches->sum('quantity');
+        if ($totalAvailable < $remainingQty) {
+            throw new \Exception(
+                "موجودی کافی برای محصول {$item->product->name} وجود ندارد. " .
+                "درخواستی: {$remainingQty}، موجود: {$totalAvailable}"
+            );
         }
 
-        $this->status = 'cancelled';
-        if ($reason) {
-            $this->notes = ($this->notes ?? '') . "\n\nدلیل لغو: " . $reason;
-        }
+        // توزیع مقدار بین بچ‌ها
+        foreach ($batches as $batch) {
+            if ($remainingQty <= 0) {
+                break;
+            }
 
-        return $this->save();
-    }
+            $availableQty = $batch->quantity;
+            $qtyToDeduct = min($remainingQty, $availableQty);
 
-    /**
-     * به‌روزرسانی وضعیت پرداخت
-     */
-    public function updatePaymentStatus(): void
-    {
-        $paidAmount = $this->paid_amount;
+            // کاهش موجودی بچ
+            $batch->decrement('quantity', $qtyToDeduct);
 
-        if ($paidAmount <= 0) {
-            $this->payment_status = 'unpaid';
-        } elseif ($paidAmount >= $this->total) {
-            $this->payment_status = 'paid';
-        } else {
-            $this->payment_status = 'partial';
-        }
+            // محاسبه هزینه از این بچ
+            $batchCost = $qtyToDeduct * ($batch->unit_cost ?? 0);
+            $totalCost += $batchCost;
 
-        $this->save();
-    }
-
-    /**
-     * ایجاد تراکنش انبار برای سفارش
-     */
-    public function createWarehouseTransactions(): void
-    {
-        foreach ($this->items as $item) {
-            WarehouseTransaction::create([
-                'transaction_number' => 'TRX-' . $this->order_number . '-' . $item->id,
-                'type' => 'issue',
-                'warehouse_id' => $this->warehouse_id,
-                'product_id' => $item->product_id,
-                'quantity' => $item->quantity,
-                'unit_cost' => $item->unit_cost,
-                'total_cost' => $item->total_cost,
-                'customer_id' => $this->customer_id,
+            // ثبت در جدول FIFO Batches
+            FifoBatch::create([
                 'order_id' => $this->id,
-                'user_id' => $this->created_by,
-                'transaction_date' => now(),
-                'status' => 'completed',
+                'order_item_id' => $item->id,
+                'warehouse_transaction_id' => $batch->id,
+                'product_id' => $item->product_id,
+                'quantity_used' => $qtyToDeduct,
+                'unit_cost' => $batch->unit_cost ?? 0,
+                'total_cost' => $batchCost,
+                'batch_date' => $batch->transaction_date,
+                'sale_date' => $this->ordered_at ?? now(),
             ]);
+
+            $remainingQty -= $qtyToDeduct;
+
+            Log::info("FIFO: محصول {$item->product_id} - استفاده از بچ {$batch->id} - مقدار: {$qtyToDeduct}");
         }
+
+        // به‌روزرسانی cost_price آیتم
+        $avgCostPrice = $item->quantity > 0 ? $totalCost / $item->quantity : 0;
+        $item->update([
+            'cost_price' => round($avgCostPrice, 2),
+            'total_cost' => $totalCost,
+        ]);
+
+        // کاهش موجودی در جدول Inventory
+        $this->updateInventory($item->product_id, $warehouseId, -$item->quantity);
+
+        // ایجاد تراکنش خروج (بعد از موفقیت FIFO)
+        WarehouseTransaction::create([
+            'warehouse_id' => $warehouseId,
+            'product_id' => $item->product_id,
+            'transaction_type' => 'out',
+            'quantity' => $item->quantity,
+            'unit_cost' => round($avgCostPrice, 2),
+            'total_cost' => $totalCost,
+            'transaction_date' => $this->ordered_at ?? now(),
+            'reference_type' => Order::class,
+            'reference_id' => $this->id,
+            'description' => "فروش - سفارش {$this->order_number} - {$item->product->name}",
+            'user_id' => $this->created_by,
+            'status' => 'completed',
+        ]);
     }
 
     /**
-     * محاسبه و ذخیره COGS برای تمام آیتم‌ها
+     * به‌روزرسانی موجودی محصول در انبار
      */
-    public function calculateAndSaveCosts(): void
+    private function updateInventory($productId, $warehouseId, $quantityChange): void
     {
-        foreach ($this->items as $item) {
-            $item->calculateAndSaveCost();
+        $inventory = Inventory::firstOrCreate(
+            [
+                'product_id' => $productId,
+                'warehouse_id' => $warehouseId,
+            ],
+            [
+                'quantity' => 0,
+                'reserved_quantity' => 0,
+            ]
+        );
+
+        if ($quantityChange < 0 && $inventory->quantity < abs($quantityChange)) {
+            throw new \Exception("موجودی کافی برای محصول {$productId} در انبار {$warehouseId} وجود ندارد");
         }
 
-        $this->recalculate();
+        $inventory->increment('quantity', $quantityChange);
+    }
+
+    /**
+     * بازگشت موجودی (در صورت لغو سفارش)
+     */
+    public function returnInventory(): void
+    {
+        DB::transaction(function () {
+            // بازگشت موجودی به بچ‌ها
+            $fifoBatches = $this->fifoBatches()->with('warehouseTransaction')->get();
+
+            foreach ($fifoBatches as $batch) {
+                $inTransaction = $batch->warehouseTransaction;
+                if ($inTransaction) {
+                    $inTransaction->increment('quantity', $batch->quantity_used);
+                }
+
+                // افزایش موجودی در Inventory
+                $this->updateInventory(
+                    $batch->product_id,
+                    $this->warehouse_id,
+                    $batch->quantity_used
+                );
+            }
+
+            // حذف تراکنش‌های خروج
+            $this->transactions()
+                ->where('transaction_type', 'out')
+                ->delete();
+
+            // حذف رکوردهای FIFO
+            $this->fifoBatches()->delete();
+
+            // ریست کردن cost_price آیتم‌ها
+            $this->items()->update([
+                'cost_price' => 0,
+                'total_cost' => 0,
+            ]);
+
+            // محاسبه مجدد totals
+            $this->calculateTotals();
+
+            Log::info("بازگشت موجودی سفارش {$this->order_number}");
+        });
+    }
+
+    // ==========================================
+    // Status Management
+    // ==========================================
+
+    public function markAsProcessing(): bool
+    {
+        if ($this->status !== 'pending') {
+            return false;
+        }
+
+        // بررسی موجودی قبل از پردازش
+        $unavailableItems = $this->checkInventoryAvailability();
+        if (!empty($unavailableItems)) {
+            throw new \Exception('موجودی برخی محصولات کافی نیست');
+        }
+
+        // کاهش موجودی با FIFO
+        $this->decreaseInventoryByFifo();
+
+        $this->update(['status' => 'processing']);
+        $this->logAction('status_changed', 'وضعیت به "در حال پردازش" تغییر یافت');
+
+        return true;
+    }
+
+    public function markAsShipped(?\DateTime $shippedAt = null): bool
+    {
+        if (!in_array($this->status, ['pending', 'processing'])) {
+            return false;
+        }
+
+        // اگر از pending مستقیم به shipped می‌ره، باید FIFO اجرا بشه
+        if ($this->status === 'pending') {
+            $this->markAsProcessing();
+        }
+
+        $this->update([
+            'status' => 'shipped',
+            'shipped_at' => $shippedAt ?? now(),
+        ]);
+
+        $this->logAction('status_changed', 'سفارش ارسال شد');
+
+        return true;
+    }
+
+    public function markAsDelivered(?\DateTime $deliveredAt = null): bool
+    {
+        if ($this->status !== 'shipped') {
+            return false;
+        }
+
+        $this->update([
+            'status' => 'delivered',
+            'delivered_at' => $deliveredAt ?? now(),
+        ]);
+
+        $this->logAction('status_changed', 'سفارش تحویل داده شد');
+
+        return true;
+    }
+
+    public function cancel(): bool
+    {
+        if (in_array($this->status, ['delivered', 'cancelled'])) {
+            return false;
+        }
+
+        // بازگشت موجودی فقط اگر قبلاً پردازش شده بود
+        if (in_array($this->status, ['processing', 'shipped'])) {
+            $this->returnInventory();
+        }
+
+        $this->update(['status' => 'cancelled']);
+        $this->logAction('cancelled', 'سفارش لغو شد');
+
+        return true;
+    }
+
+    public function markAsPaid(): bool
+    {
+        if ($this->payment_status === 'paid') {
+            return false;
+        }
+
+        $this->update(['payment_status' => 'paid']);
+        $this->logAction('payment_status_changed', 'وضعیت پرداخت به "پرداخت شده" تغییر یافت');
+
+        return true;
+    }
+
+    // ==========================================
+    // Status Transitions (برای Trait)
+    // ==========================================
+
+    protected function getAllowedStatusTransitions(): array
+    {
+        return [
+            'pending' => ['processing', 'cancelled'],
+            'processing' => ['shipped', 'cancelled'],
+            'shipped' => ['delivered', 'cancelled'],
+            'delivered' => [],
+            'cancelled' => [],
+        ];
+    }
+
+    protected function getStatusLabels(): array
+    {
+        return [
+            'pending' => 'در انتظار',
+            'processing' => 'در حال پردازش',
+            'shipped' => 'ارسال شده',
+            'delivered' => 'تحویل داده شده',
+            'cancelled' => 'لغو شده',
+        ];
+    }
+
+    // ==========================================
+    // Override Trait Methods
+    // ==========================================
+
+    protected function getBasePrice(): float
+    {
+        return $this->total_price ?? 0;
+    }
+
+    // ==========================================
+    // Event Handlers
+    // ==========================================
+
+    protected static function booted()
+    {
+        static::creating(function ($order) {
+            // تولید شماره سفارش یونیک
+            if (empty($order->order_number)) {
+                $order->order_number = self::generateOrderNumber();
+            }
+
+            // تنظیم تاریخ سفارش
+            if (empty($order->ordered_at)) {
+                $order->ordered_at = now();
+            }
+
+            // تنظیم مقادیر پیش‌فرض
+            $order->status = $order->status ?? 'pending';
+            $order->payment_status = $order->payment_status ?? 'pending';
+            $order->discount = $order->discount ?? 0;
+            $order->tax = $order->tax ?? 0;
+            $order->shipping_cost = $order->shipping_cost ?? 0;
+        });
+
+        static::created(function ($order) {
+            $order->logAction('created', "سفارش جدید {$order->order_number} ایجاد شد");
+        });
+
+        static::updated(function ($order) {
+            if ($order->wasChanged('status')) {
+                $oldStatus = $order->getOriginal('status');
+                $newStatus = $order->status;
+                $order->logAction(
+                    'status_changed',
+                    "وضعیت از {$oldStatus} به {$newStatus} تغییر کرد"
+                );
+            }
+
+            if ($order->wasChanged('payment_status')) {
+                $oldStatus = $order->getOriginal('payment_status');
+                $newStatus = $order->payment_status;
+                $order->logAction(
+                    'payment_status_changed',
+                    "وضعیت پرداخت از {$oldStatus} به {$newStatus} تغییر کرد"
+                );
+            }
+        });
+
+        static::deleting(function ($order) {
+            if (!$order->isForceDeleting()) {
+                // اگر سفارش در حال پردازش یا ارسال شده بود، موجودی برگردونده بشه
+                if (in_array($order->status, ['processing', 'shipped'])) {
+                    $order->returnInventory();
+                }
+
+                $order->logAction('soft_deleted', "سفارش {$order->order_number} حذف شد (نرم)");
+            }
+        });
+    }
+
+    public static function generateOrderNumber(): string
+    {
+        $prefix = 'ORD';
+        $date = now()->format('Ymd');
+
+        $lastOrder = self::whereDate('created_at', today())
+            ->orderBy('id', 'desc')
+            ->first();
+
+        $sequence = $lastOrder ? ((int)substr($lastOrder->order_number, -4)) + 1 : 1;
+
+        return $prefix . '-' . $date . '-' . str_pad($sequence, 4, '0', STR_PAD_LEFT);
     }
 }

@@ -16,7 +16,7 @@ use App\Http\Controllers\ProformaInvoiceController;
 use App\Http\Controllers\InventoryBatchController;
 use App\Http\Controllers\WarehouseTransactionController;
 use App\Http\Controllers\WarehouseController;
-use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ReportController;
 
 use Illuminate\Support\Facades\Route;
@@ -107,25 +107,39 @@ Route::middleware(['auth'])->group(function () {
     // 📦 محصولات (Products)
     // -------------------------------------
     Route::resource('products', ProductController::class);
-    Route::prefix('products')->name('products.')->group(function () {
-        Route::post('{product}/toggle-status', [ProductController::class, 'toggleStatus'])
-            ->name('toggle-status');
-        Route::post('{product}/update-stock', [ProductController::class, 'updateStock'])
-            ->name('update-stock');
-
-        // 🆕 اطلاعات تکمیلی از Controller
-        Route::get('{product}/inventory', [ProductController::class, 'inventory'])
-            ->name('inventory');
-        Route::get('{product}/transactions', [ProductController::class, 'transactions'])
-            ->name('transactions');
-        Route::get('{product}/batches', [ProductController::class, 'batches'])
-            ->name('batches');
-        Route::get('{product}/history', [ProductController::class, 'history'])
-            ->name('history');
-
-        Route::post('{product}/duplicate', [ProductController::class, 'duplicate'])
-            ->name('duplicate');
+    Route::prefix('products')->group(function () {
+        Route::get('low-stock', [ProductController::class, 'lowStock']);
+        Route::get('{id}/transactions', [ProductController::class, 'transactions']);
+        Route::get('{id}/batches', [ProductController::class, 'batches']);
+        Route::post('{id}/calculate-cost', [ProductController::class, 'calculateCost']);
+        Route::post('{id}/check-availability', [ProductController::class, 'checkAvailability']);
+        Route::post('{id}/restore', [ProductController::class, 'restore']);
     });
+
+    Route::resource('categories', ProductCategoryController::class);
+    Route::post('categories/{category}/toggle-status', [ProductCategoryController::class, 'toggleStatus'])
+        ->name('categories.toggle-status');
+    Route::get('api/categories/tree', [ProductCategoryController::class, 'tree'])
+        ->name('categories.tree');
+//    Route::prefix('products')->name('products.')->group(function () {
+//        Route::post('{product}/toggle-status', [ProductController::class, 'toggleStatus'])
+//            ->name('toggle-status');
+//        Route::post('{product}/update-stock', [ProductController::class, 'updateStock'])
+//            ->name('update-stock');
+//
+//        // 🆕 اطلاعات تکمیلی از Controller
+//        Route::get('{product}/inventory', [ProductController::class, 'inventory'])
+//            ->name('inventory');
+//        Route::get('{product}/transactions', [ProductController::class, 'transactions'])
+//            ->name('transactions');
+//        Route::get('{product}/batches', [ProductController::class, 'batches'])
+//            ->name('batches');
+//        Route::get('{product}/history', [ProductController::class, 'history'])
+//            ->name('history');
+//
+//        Route::post('{product}/duplicate', [ProductController::class, 'duplicate'])
+//            ->name('duplicate');
+//    });
 
     // -------------------------------------
     // 📂 دسته‌بندی‌ها (Categories)

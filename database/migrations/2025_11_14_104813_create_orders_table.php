@@ -48,6 +48,7 @@ return new class extends Migration
 
             // کاربر ایجادکننده
             $table->foreignId('created_by')->nullable()->constrained('users')->onDelete('cascade');
+            $table->softDeletes();
 
             $table->timestamps();
 

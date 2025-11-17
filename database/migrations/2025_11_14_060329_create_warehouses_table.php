@@ -14,8 +14,10 @@ return new class extends Migration
             $table->string('code', 50)->unique();
             $table->text('address')->nullable();
             $table->foreignId('manager_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->boolean('is_active')->default(true);
+            $table->enum('status', ['active', 'inactive'])->default('active');
             $table->timestamps();
+            $table->softDeletes();
+            $table->index('status');
         });
     }
 

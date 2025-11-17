@@ -34,7 +34,7 @@ class CustomerController extends Controller
                 } elseif ($status === 'debtor') {
                     return $query->where('balance', '>', 0);
                 } elseif ($status === 'over_limit') {
-                    return $query->whereRaw('balance > credit_limit');
+                    return $query->whereRaw('balance > credit_limit AND credit_limit > 0');
                 }
             })
             ->orderBy('created_at', 'desc')
@@ -42,8 +42,8 @@ class CustomerController extends Controller
 
         // آمار کلی
         $totalCustomers = Customer::count();
-        $activeCustomers = Customer::active()->count();
-        $legalCustomers = Customer::type('حقوقی')->count();
+        $activeCustomers = Customer::where('is_active', true)->count();
+        $legalCustomers = Customer::where('type', 'حقوقی')->count();
         $totalBalance = Customer::sum('balance');
 
         return view('customers.index', compact(
@@ -57,6 +57,7 @@ class CustomerController extends Controller
             'totalBalance'
         ));
     }
+
 
     /**
      * Show the form for creating a new resource.

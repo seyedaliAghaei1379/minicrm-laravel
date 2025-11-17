@@ -21,14 +21,18 @@ return new class extends Migration
             $table->decimal('total_value', 15, 2)->default(0)
                 ->comment('ارزش کل موجودی');
             $table->decimal('average_cost', 15, 2)->default(0)
-                ->comment('میانگین قیمت');
+                ->comment('میانگین قیمت تمام شده');
 
-            $table->timestamp('last_updated')->useCurrent()->useCurrentOnUpdate();
+            $table->timestamp('last_updated')->useCurrent()->useCurrentOnUpdate()
+                ->comment('آخرین به‌روزرسانی');
+
             $table->timestamps();
 
+            // ایندکس‌ها
             $table->unique(['product_id', 'warehouse_id'], 'unique_product_warehouse');
             $table->index('product_id');
             $table->index('warehouse_id');
+            $table->index('last_updated');
         });
     }
 

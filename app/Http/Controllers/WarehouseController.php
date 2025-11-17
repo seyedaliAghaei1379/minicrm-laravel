@@ -16,7 +16,7 @@ class WarehouseController extends Controller
     public function __construct(InventoryService $inventoryService)
     {
         $this->inventoryService = $inventoryService;
-        $this->middleware('auth');
+//        $this->middleware('auth');
     }
 
     /**

@@ -30,6 +30,7 @@
     <div id="sidebar-overlay" class="sidebar-overlay no-print fixed inset-0 bg-black/30 z-30 hidden" onclick="closeSidebar()"></div>
 
     <!-- Sidebar -->
+    <!-- Sidebar -->
     <aside id="sidebar" class="sidebar-transition fixed right-0 top-0 z-40 h-screen w-64 bg-gradient-to-b from-blue-500 to-blue-600 shadow-lg overflow-y-auto">
         <!-- Logo -->
         <div class="flex items-center justify-between p-5 border-b border-blue-400/30">
@@ -82,7 +83,7 @@
             <!-- CRM Section -->
             @if(Auth::user()->hasAnyPermission(['view customers', 'view orders', 'view proformas']))
                 <div class="space-y-1">
-                    <p class="px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مدیریت CRM</p>
+                    <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مدیریت CRM</p>
 
                     @if(Auth::user()->hasPermission('view customers'))
                         <a href="{{ route('customers.index') }}" onclick="closeSidebarOnMobile()"
@@ -103,10 +104,10 @@
                             <span>سفارشات</span>
                         </a>
 
-                        <a href="{{ route('proforma_invoices.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('orders.*') ? 'bg-blue-700' : '' }}">
+                        <a href="{{ route('proforma-invoices.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('proforma-invoices.*') ? 'bg-blue-700' : '' }}">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                             </svg>
                             <span>پیش‌فاکتورها</span>
                         </a>
@@ -115,9 +116,9 @@
             @endif
 
             <!-- Products & Inventory -->
-            @if(Auth::user()->hasAnyPermission(['view products', 'view inventory', 'view suppliers']))
+            @if(Auth::user()->hasAnyPermission(['view products', 'view inventory', 'view suppliers', 'view categories']))
                 <div class="space-y-1">
-                    <p class="px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">محصولات و انبار</p>
+                    <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">محصولات و انبار</p>
 
                     @if(Auth::user()->hasPermission('view products'))
                         <a href="{{ route('products.index') }}" onclick="closeSidebarOnMobile()"
@@ -129,6 +130,16 @@
                         </a>
                     @endif
 
+                    @if(Auth::user()->hasPermission('view categories'))
+                        <a href="{{ route('categories.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('categories.*') ? 'bg-blue-700' : '' }}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
+                            </svg>
+                            <span>دسته‌بندی‌ها</span>
+                        </a>
+                    @endif
+
                     @if(Auth::user()->hasPermission('view inventory'))
                         <a href="{{ route('inventory.index') }}" onclick="closeSidebarOnMobile()"
                            class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventory.*') ? 'bg-blue-700' : '' }}">
@@ -136,6 +147,30 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
                             </svg>
                             <span>موجودی انبار</span>
+                        </a>
+
+                        <a href="{{ route('warehouses.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('warehouses.*') ? 'bg-blue-700' : '' }}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"></path>
+                            </svg>
+                            <span>انبارها</span>
+                        </a>
+
+                        <a href="{{ route('warehouse-transactions.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('warehouse-transactions.*') ? 'bg-blue-700' : '' }}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                            </svg>
+                            <span>تراکنش‌های انبار</span>
+                        </a>
+
+                        <a href="{{ route('inventory-batches.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventory-batches.*') ? 'bg-blue-700' : '' }}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
+                            </svg>
+                            <span>بچ‌های موجودی</span>
                         </a>
                     @endif
 
@@ -155,7 +190,7 @@
             <!-- Financial -->
             @if(Auth::user()->hasAnyPermission(['view expenses', 'view reports']))
                 <div class="space-y-1">
-                    <p class="px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مالی</p>
+                    <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مالی و گزارشات</p>
 
                     @if(Auth::user()->hasPermission('view expenses'))
                         <a href="{{ route('expenses.index') }}" onclick="closeSidebarOnMobile()"
@@ -166,20 +201,29 @@
                             <span>هزینه‌ها</span>
                         </a>
                     @endif
+
+                    @if(Auth::user()->hasPermission('view reports'))
+                        <a href="{{ route('reports.sales') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('reports.*') ? 'bg-blue-700' : '' }}">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                            </svg>
+                            <span>گزارشات</span>
+                        </a>
+                    @endif
                 </div>
             @endif
 
             <!-- Settings -->
             @if(Auth::user()->hasAnyPermission(['view users', 'view roles']))
                 <div class="space-y-1">
-                    <p class="px-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">تنظیمات</p>
+                    <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">تنظیمات</p>
 
                     @if(Auth::user()->hasPermission('view users'))
                         <a href="{{ route('users.index') }}" onclick="closeSidebarOnMobile()"
                            class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('users.*') ? 'bg-blue-700' : '' }}">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
                             </svg>
                             <span>کاربران</span>
                         </a>
@@ -198,7 +242,7 @@
             @endif
 
             <!-- Logout -->
-            <form method="POST" action="{{ route('logout') }}" class="mt-6">
+            <form method="POST" action="{{ route('logout') }}" class="mt-6 pt-4 border-t border-blue-400/30">
                 @csrf
                 <button type="submit"
                         class="w-full flex items-center gap-3 px-4 py-2.5 text-white hover:bg-red-600/40 rounded-lg transition-all text-sm">

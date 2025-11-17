@@ -27,8 +27,8 @@ class InventoryBatch extends Model
     protected $casts = [
         'received_date' => 'date',
         'expiry_date' => 'date',
-        'initial_quantity' => 'decimal:2',
-        'remaining_quantity' => 'decimal:2',
+        'initial_quantity' => 'decimal:3',      // ✅
+        'remaining_quantity' => 'decimal:3',    // ✅
         'unit_cost' => 'decimal:2',
         'total_cost' => 'decimal:2',
     ];
@@ -90,7 +90,7 @@ class InventoryBatch extends Model
 
     public function getUsedQuantityAttribute(): float
     {
-        return round($this->initial_quantity - $this->remaining_quantity, 2);
+        return round($this->initial_quantity - $this->remaining_quantity, 3);
     }
 
     public function getUsagePercentageAttribute(): float

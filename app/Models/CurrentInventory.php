@@ -14,21 +14,19 @@ class CurrentInventory extends Model
     protected $fillable = [
         'product_id',
         'warehouse_id',
-        'quantity',
-        'reserved_quantity',
-        'available_quantity',
-        'average_cost',
+        'physical_quantity',
         'total_value',
-        'last_updated_at',
+        'average_cost',
+        'last_updated',
     ];
 
     protected $casts = [
-        'quantity' => 'decimal:2',
-        'reserved_quantity' => 'decimal:2',
-        'available_quantity' => 'decimal:2',
-        'average_cost' => 'decimal:2',
+        'physical_quantity' => 'decimal:3',
         'total_value' => 'decimal:2',
-        'last_updated_at' => 'datetime',
+        'average_cost' => 'decimal:2',
+        'last_updated' => 'datetime',
+        'created_at' => 'datetime',
+        'updated_at' => 'datetime',
     ];
 
     // ==========================================
@@ -51,14 +49,24 @@ class CurrentInventory extends Model
 
     public function scopeAvailable($query)
     {
-        return $query->where('available_quantity', '>', 0);
+        return $query->where('physical_quantity', '>', 0);
     }
 
     public function scopeLowStock($query)
     {
         return $query->whereHas('product', function ($q) {
-            $q->whereColumn('current_inventory.quantity', '<=', 'products.min_stock');
+            $q->whereColumn('current_inventory.physical_quantity', '<=', 'products.min_stock');
         });
+    }
+
+    public function scopeByWarehouse($query, int $warehouseId)
+    {
+        return $query->where('warehouse_id', $warehouseId);
+    }
+
+    public function scopeByProduct($query, int $productId)
+    {
+        return $query->where('product_id', $productId);
     }
 
     // ==========================================
@@ -66,52 +74,49 @@ class CurrentInventory extends Model
     // ==========================================
 
     /**
-     * به‌روزرسانی موجودی بر اساس بچ‌ها
+     * به‌روزرسانی موجودی بر اساس بچ‌ها (FIFO)
      */
-    public function updateFromBatches(): void
+    public function recalculateFromBatches(): void
     {
         $batches = InventoryBatch::where('product_id', $this->product_id)
             ->where('warehouse_id', $this->warehouse_id)
             ->where('remaining_quantity', '>', 0)
+            ->orderBy('received_date', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
-        $totalQuantity = $batches->sum('remaining_quantity');
-        $totalValue = $batches->sum('remaining_value');
-        $averageCost = $totalQuantity > 0 ? $totalValue / $totalQuantity : 0;
+        $physicalQuantity = $batches->sum('remaining_quantity');
 
-        $this->quantity = $totalQuantity;
-        $this->average_cost = round($averageCost, 2);
+        // محاسبه ارزش کل به روش Weighted Average
+        $totalValue = 0;
+        foreach ($batches as $batch) {
+            $totalValue += ($batch->remaining_quantity * $batch->unit_cost);
+        }
+
+        $averageCost = $physicalQuantity > 0
+            ? round($totalValue / $physicalQuantity, 2)
+            : 0;
+
+        $this->physical_quantity = round($physicalQuantity, 3);
         $this->total_value = round($totalValue, 2);
-        $this->available_quantity = max(0, $totalQuantity - $this->reserved_quantity);
-        $this->last_updated_at = now();
+        $this->average_cost = $averageCost;
+        $this->last_updated = now();
         $this->save();
     }
 
     /**
-     * رزرو موجودی
+     * دریافت اطلاعات موجودی با جزئیات
      */
-    public function reserve(float $quantity): bool
+    public function getDetails(): array
     {
-        if ($this->available_quantity < $quantity) {
-            throw new \Exception("موجودی قابل رزرو کافی نیست. موجود: {$this->available_quantity}, درخواستی: {$quantity}");
-        }
-
-        $this->reserved_quantity += $quantity;
-        $this->available_quantity -= $quantity;
-        return $this->save();
-    }
-
-    /**
-     * آزادسازی رزرو
-     */
-    public function releaseReservation(float $quantity): bool
-    {
-        if ($this->reserved_quantity < $quantity) {
-            throw new \Exception("مقدار رزرو شده کمتر از مقدار درخواستی است.");
-        }
-
-        $this->reserved_quantity -= $quantity;
-        $this->available_quantity += $quantity;
-        return $this->save();
+        return [
+            'product_name' => $this->product->name,
+            'warehouse_name' => $this->warehouse->name,
+            'physical_quantity' => $this->physical_quantity,
+            'unit' => $this->product->unit,
+            'average_cost' => $this->average_cost,
+            'total_value' => $this->total_value,
+            'last_updated' => $this->last_updated->format('Y-m-d H:i:s'),
+        ];
     }
 }

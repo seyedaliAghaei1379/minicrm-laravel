@@ -22,13 +22,13 @@ return new class extends Migration
             $table->string('contact_person')->nullable(); // شخص رابط
             $table->string('website')->nullable();
             $table->text('notes')->nullable();
-            $table->boolean('is_active')->default(true);
+            $table->enum('status', ['active', 'inactive', 'blocked'])->default('active'); // تغییر از is_active به status
             $table->decimal('balance', 12, 2)->default(0); // مانده حساب
             $table->string('payment_terms')->nullable(); // شرایط پرداخت
             $table->timestamps();
-
+            $table->softDeletes();
             $table->index(['name', 'company_name']);
-            $table->index('is_active');
+            $table->index('status'); // تغییر از is_active به status
         });
     }
 

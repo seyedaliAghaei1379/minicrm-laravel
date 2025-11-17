@@ -28,12 +28,13 @@ return new class extends Migration
             $table->integer('points')->default(0); // امتیاز وفاداری
             $table->date('birth_date')->nullable(); // تاریخ تولد
             $table->text('notes')->nullable();
-            $table->boolean('is_active')->default(true);
+            // 🔹 فیلد وضعیت برای هماهنگی با سایر مدل‌ها (active, inactive, suspended)
+            $table->enum('status', ['active', 'inactive', 'suspended'])->default('active');
             $table->timestamps();
-
+            $table->softDeletes();
             $table->index(['name', 'email', 'phone']);
             $table->index('type');
-            $table->index('is_active');
+            $table->index('status');
         });
     }
 
