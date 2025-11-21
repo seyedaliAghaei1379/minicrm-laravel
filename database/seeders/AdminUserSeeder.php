@@ -73,7 +73,7 @@ class AdminUserSeeder extends Seeder
         $warehouse->permissions()->sync(
             Permission::whereIn('name', [
                 'view dashboard',
-                'view products', 'view inventory', 'manage inventory',
+                'view products', 'view inventories', 'manage inventories',
                 'view orders',
             ])->pluck('id')
         );

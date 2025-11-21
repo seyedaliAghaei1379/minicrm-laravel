@@ -11,7 +11,7 @@
                 <p class="text-gray-600 mt-1">اطلاعات پیش‌فاکتور جدید را وارد کنید</p>
             </div>
             <div class="flex justify-end">
-                <a href="{{ route('proforma_invoices.index') }}"
+                <a href="{{ route('proforma-invoices.index') }}"
                    class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                     بازگشت به لیست
                 </a>
@@ -31,7 +31,7 @@
         <!-- فرم اصلی -->
         <div class="bg-white rounded-xl shadow-lg overflow-hidden">
             <div class="p-6">
-                <form action="{{ route('proforma_invoices.store') }}" method="POST" id="proformaForm">
+                <form action="{{ route('proforma-invoices.store') }}" method="POST" id="proformaForm">
                     @csrf
 
                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -121,8 +121,8 @@
                                                             <option value="{{ $product->id }}"
                                                                     data-search="{{ $product->name }} {{ $product->sku }}"
                                                                     data-price="{{ $product->price }}"
-                                                                    data-cost="{{ $product->cost_price ?? 0 }}"
-                                                                    data-stock="{{ $product->stock_quantity }}"
+                                                                    data-cost="{{ $product->average_cost ?? 0 }}"
+                                                                    data-stock="{{ $product->total_stock }}"
                                                                     data-sku="{{ $product->sku }}"
                                                                     data-name="{{ $product->name }}">
                                                                 {{ $product->name }} ({{ $product->sku }}) - موجودی: {{ number_format($product->stock_quantity) }}
@@ -144,9 +144,11 @@
                                             </div>
                                             <div class="md:col-span-3">
                                                 <label class="block text-sm font-medium text-gray-700 mb-2">قیمت واحد (تومان)</label>
-                                                <input type="number" name="items[0][unit_price]"
-                                                       class="price-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                       step="0.01" min="0" required>
+                                                <input type="text" name="items[0][unit_price]"
+                                                       class="price-input formatted-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                                       data-original-value="0"
+                                                       placeholder="0"
+                                                       required>
                                             </div>
                                             <div class="md:col-span-2">
                                                 <label class="block text-sm font-medium text-gray-700 mb-2">قیمت کل</label>
@@ -173,21 +175,24 @@
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">تخفیف (تومان)</label>
-                                        <input type="number" name="discount" id="discount_input"
-                                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                               min="0" step="0.01" value="{{ old('discount', 0) }}">
+                                        <input type="text" name="discount" id="discount_input"
+                                               class="formatted-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                               data-original-value="0"
+                                               placeholder="0">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">مالیات (تومان)</label>
-                                        <input type="number" name="tax" id="tax_input"
-                                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                               min="0" step="0.01" value="{{ old('tax', 0) }}">
+                                        <input type="text" name="tax" id="tax_input"
+                                               class="formatted-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                               data-original-value="0"
+                                               placeholder="0">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-medium text-gray-700 mb-2">هزینه ارسال (تومان)</label>
-                                        <input type="number" name="shipping_cost" id="shipping_cost"
-                                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                               min="0" step="0.01" value="{{ old('shipping_cost', 0) }}">
+                                        <input type="text" name="shipping_cost" id="shipping_cost"
+                                               class="formatted-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                               data-original-value="0"
+                                               placeholder="0">
                                     </div>
                                 </div>
                             </div>
@@ -303,7 +308,7 @@
                                         </svg>
                                         ایجاد پیش‌فاکتور
                                     </button>
-                                    <a href="{{ route('proforma_invoices.index') }}"
+                                    <a href="{{ route('proforma-invoices.index') }}"
                                        class="w-full bg-gray-500 hover:bg-gray-600 text-white font-medium py-3 px-4 rounded-lg block text-center transition-all shadow-md hover:shadow-lg">
                                         انصراف
                                     </a>
@@ -325,10 +330,39 @@
                 return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
             }
 
+            // تبدیل رشته فرمت شده به عدد
+            function parseFormattedNumber(str) {
+                return parseFloat(str.replace(/,/g, '')) || 0;
+            }
+
+            // مدیریت اینپوت‌های فرمت شده
+            function setupFormattedInputs() {
+                document.querySelectorAll('.formatted-input').forEach(input => {
+                    // هنگام فوکوس
+                    input.addEventListener('focus', function() {
+                        const originalValue = this.getAttribute('data-original-value') || '0';
+                        this.value = originalValue;
+                    });
+
+                    // هنگام از دست دادن فوکوس
+                    input.addEventListener('blur', function() {
+                        const numericValue = parseFloat(this.value) || 0;
+                        this.setAttribute('data-original-value', numericValue.toString());
+                        this.value = formatNumber(numericValue);
+                    });
+
+                    // مقداردهی اولیه
+                    const initialValue = parseFloat(input.value) || 0;
+                    input.setAttribute('data-original-value', initialValue.toString());
+                    input.value = formatNumber(initialValue);
+                });
+            }
+
             // محاسبه قیمت کل آیتم
             function calculateItemTotal(item) {
                 const quantity = parseFloat(item.querySelector('.quantity-input').value) || 0;
-                const price = parseFloat(item.querySelector('.price-input').value) || 0;
+                const priceInput = item.querySelector('.price-input');
+                const price = parseFormattedNumber(priceInput.value) || 0;
                 const total = quantity * price;
 
                 item.querySelector('.total-price').textContent = formatNumber(total) + ' تومان';
@@ -345,9 +379,9 @@
                 });
 
                 // دریافت مقادیر اضافی
-                const shipping = parseFloat(document.getElementById('shipping_cost').value) || 0;
-                const discount = parseFloat(document.getElementById('discount_input').value) || 0;
-                const tax = parseFloat(document.getElementById('tax_input').value) || 0;
+                const shipping = parseFormattedNumber(document.getElementById('shipping_cost').value) || 0;
+                const discount = parseFormattedNumber(document.getElementById('discount_input').value) || 0;
+                const tax = parseFormattedNumber(document.getElementById('tax_input').value) || 0;
 
                 // محاسبات
                 const baseTotal = subtotal + shipping;
@@ -371,7 +405,14 @@
                 template.querySelectorAll('input, select').forEach(input => {
                     if (input.name) {
                         input.name = input.name.replace('[0]', `[${itemCount}]`);
-                        input.value = input.classList.contains('quantity-input') ? '1' : '';
+                        if (input.classList.contains('quantity-input')) {
+                            input.value = '1';
+                        } else if (input.classList.contains('price-input')) {
+                            input.value = '0';
+                            input.setAttribute('data-original-value', '0');
+                        } else {
+                            input.value = '';
+                        }
                     }
                     if (input.classList.contains('product-search')) {
                         input.value = '';
@@ -387,6 +428,7 @@
 
                 // اضافه کردن event listeners برای آیتم جدید
                 attachItemEvents(template);
+                setupFormattedInputs();
                 calculateTotals();
             });
 
@@ -410,6 +452,7 @@
                 const searchInput = item.querySelector('.product-search');
                 const selectElement = item.querySelector('.product-select');
                 const resultsDiv = item.querySelector('.product-results');
+                const priceInput = item.querySelector('.price-input');
 
                 searchInput.addEventListener('input', function() {
                     const searchTerm = this.value.toLowerCase().trim();
@@ -455,7 +498,10 @@
 
                                 selectElement.value = productId;
                                 searchInput.value = name;
-                                item.querySelector('.price-input').value = price;
+
+                                // تنظیم قیمت با فرمت
+                                priceInput.value = formatNumber(price);
+                                priceInput.setAttribute('data-original-value', price);
 
                                 // نمایش اطلاعات
                                 item.querySelector('.stock-info').textContent = `موجودی: ${formatNumber(stock)}`;
@@ -579,10 +625,19 @@
                     alert('لطفاً برای تمام آیتم‌ها محصول انتخاب کنید');
                     return false;
                 }
+
+                // تبدیل مقادیر فرمت شده به عدد قبل از ارسال
+                document.querySelectorAll('.formatted-input').forEach(input => {
+                    const numericValue = parseFormattedNumber(input.value);
+                    input.value = numericValue;
+                });
             });
 
             // اتصال event های آیتم اول
             attachItemEvents(document.querySelector('.proforma-item'));
+
+            // تنظیم اینپوت‌های فرمت شده
+            setupFormattedInputs();
 
             // محاسبه اولیه
             ['discount_input', 'tax_input', 'shipping_cost'].forEach(id => {

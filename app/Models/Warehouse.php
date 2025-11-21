@@ -179,7 +179,7 @@ class Warehouse extends Model
      */
     public function getTotalUnits(): float
     {
-        return (float) $this->currentInventory()->sum('quantity');
+        return (float) $this->currentInventory()->sum('physical_quantity');
     }
 
     /**

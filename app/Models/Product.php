@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Traits\HasCategories;
 use App\Traits\HasStatus;
 use App\Traits\HasAuditLog;
 use App\Traits\Searchable;
@@ -12,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use HasFactory, SoftDeletes, HasCategories, HasStatus, HasAuditLog, Searchable;
+    use HasFactory, SoftDeletes, HasStatus, HasAuditLog, Searchable;
 
     protected $fillable = [
         'name',
@@ -42,13 +41,13 @@ class Product extends Model
 
     protected $searchable = ['name', 'sku', 'barcode', 'description'];
 
-    // ==========================================
-    // Relations
-    // ==========================================
+    // =============================
+    // روابط (Relations)
+    // =============================
 
     public function category()
     {
-        return $this->belongsTo(Category::class);
+        return $this->belongsTo(ProductCategory::class, 'category_id');
     }
 
     public function supplier()
@@ -76,9 +75,9 @@ class Product extends Model
         return $this->hasMany(ProformaInvoiceItem::class);
     }
 
-    // ==========================================
-    // Scopes
-    // ==========================================
+    // =============================
+    // اسکوپ‌ها (Scopes)
+    // =============================
 
     public function scopeActive($query)
     {
@@ -104,20 +103,12 @@ class Product extends Model
             });
     }
 
-    // ==========================================
-    // Accessors
-    // ==========================================
-
-//    /**
-//     * مجموع موجودی در تمام انبارها
-//     */
-//    public function getTotalStockAttribute(): float
-//    {
-//        return (float) $this->currentInventory()->sum('quantity');
-//    }
+    // =============================
+    // Accessors (دریافت‌کننده‌ها)
+    // =============================
 
     /**
-     * میانگین قیمت تمام شده (Weighted Average)
+     * میانگین قیمت تمام شده (Weighted Average Cost)
      */
     public function getAverageCostAttribute(): float
     {
@@ -126,7 +117,7 @@ class Product extends Model
             ->get();
 
         if ($batches->isEmpty()) {
-            return 0;
+            return 0.0;
         }
 
         $totalCost = 0;
@@ -137,7 +128,15 @@ class Product extends Model
             $totalQuantity += $batch->remaining_quantity;
         }
 
-        return $totalQuantity > 0 ? round($totalCost / $totalQuantity, 2) : 0;
+        return $totalQuantity > 0 ? round($totalCost / $totalQuantity, 2) : 0.0;
+    }
+
+    /**
+     * مجموع موجودی در تمام انبارها
+     */
+    public function getTotalStockAttribute(): float
+    {
+        return (float)$this->currentInventory()->sum('physical_quantity');
     }
 
     /**
@@ -149,19 +148,19 @@ class Product extends Model
     }
 
     /**
-     * سود حاشیه (Profit Margin) بر اساس میانگین قیمت تمام شده
+     * درصد سود حاشیه‌ای بر اساس میانگین قیمت تمام شده
      */
     public function getProfitMarginAttribute(): float
     {
         if ($this->price <= 0 || $this->average_cost <= 0) {
-            return 0;
+            return 0.0;
         }
 
         return round((($this->price - $this->average_cost) / $this->price) * 100, 2);
     }
 
     /**
-     * وضعیت موجودی
+     * وضعیت موجودی: out_of_stock / low_stock / over_stock / in_stock
      */
     public function getStockStatusAttribute(): string
     {
@@ -178,38 +177,44 @@ class Product extends Model
         return 'in_stock';
     }
 
+    /**
+     * رنگ وضعیت موجودی (برای UI)
+     */
     public function getStockStatusColorAttribute(): string
     {
-        return match($this->stock_status) {
+        return match ($this->stock_status) {
             'out_of_stock' => 'red',
             'low_stock' => 'orange',
             'over_stock' => 'blue',
             'in_stock' => 'green',
-            default => 'gray'
+            default => 'gray',
         };
     }
 
+    /**
+     * متن فارسی وضعیت موجودی
+     */
     public function getStockStatusTextAttribute(): string
     {
-        return match($this->stock_status) {
+        return match ($this->stock_status) {
             'out_of_stock' => 'ناموجود',
             'low_stock' => 'موجودی کم',
             'over_stock' => 'موجودی زیاد',
             'in_stock' => 'موجود',
-            default => 'نامشخص'
+            default => 'نامشخص',
         };
     }
 
-    // ==========================================
-    // Methods
-    // ==========================================
+    // =============================
+    // متدهای محاسباتی (Business Logic)
+    // =============================
 
     /**
      * دریافت موجودی در یک انبار خاص
      */
     public function getStockInWarehouse(int $warehouseId): float
     {
-        return (float) $this->currentInventory()
+        return (float)$this->currentInventory()
             ->where('warehouse_id', $warehouseId)
             ->sum('quantity');
     }
@@ -231,7 +236,7 @@ class Product extends Model
     }
 
     /**
-     * دریافت بچ‌های موجود (FIFO Order)
+     * دریافت بچ‌های موجود بر اساس FIFO
      */
     public function getAvailableBatches(?int $warehouseId = null)
     {
@@ -248,7 +253,7 @@ class Product extends Model
     }
 
     /**
-     * محاسبه قیمت تمام شده برای فروش (FIFO)
+     * محاسبه قیمت تمام‌شده برای فروش بر اساس FIFO
      */
     public function calculateCostForSale(float $quantity, ?int $warehouseId = null): array
     {

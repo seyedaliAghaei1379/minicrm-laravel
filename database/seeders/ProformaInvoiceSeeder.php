@@ -17,7 +17,6 @@ class ProformaInvoiceSeeder extends Seeder
         $customers = Customer::where('status', 'active')->pluck('id')->toArray();
         $products = Product::where('status', 'active')->get();
 
-
         $statuses = ['draft', 'sent', 'accepted', 'rejected', 'converted'];
         $paymentMethods = ['نقدی', 'کارت به کارت', 'چک', 'اعتباری'];
 

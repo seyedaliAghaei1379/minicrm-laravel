@@ -95,7 +95,7 @@ class ReportController extends Controller
         $warehouses = Warehouse::where('status', 'active')->get();
         $categories = \App\Models\Category::all();
 
-        return view('reports.inventory', compact('inventory', 'stats', 'warehouses', 'categories'));
+        return view('reports.inventories', compact('inventory', 'stats', 'warehouses', 'categories'));
     }
 
     /**

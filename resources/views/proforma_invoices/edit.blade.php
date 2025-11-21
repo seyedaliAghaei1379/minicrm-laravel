@@ -10,14 +10,14 @@
                 <p class="text-gray-600 mt-1">اطلاعات پیش‌فاکتور #{{ $invoice->invoice_number }} را ویرایش کنید</p>
             </div>
             <div class="flex justify-end gap-3">
-                <a href="{{ route('proforma_invoices.show', $invoice->id) }}"
+                <a href="{{ route('proforma-invoices.show', $invoice->id) }}"
                    class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                     </svg>
                     بازگشت به جزئیات
                 </a>
-                <a href="{{ route('proforma_invoices.print', $invoice->id) }}" target="_blank"
+                <a href="{{ route('proforma-invoices.print', $invoice->id) }}" target="_blank"
                    class="bg-green-500 hover:bg-green-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
@@ -30,7 +30,7 @@
         <!-- فرم -->
         <div class="bg-white rounded-xl shadow-lg overflow-hidden">
             <div class="p-6">
-                <form action="{{ route('proforma_invoices.update', $invoice->id) }}" method="POST" id="proformaForm">
+                <form action="{{ route('proforma-invoices.update', $invoice->id) }}" method="POST" id="proformaForm">
                     @csrf
                     @method('PUT')
 
@@ -226,7 +226,7 @@
 
                     <!-- دکمه ارسال -->
                     <div class="flex justify-end gap-3 pt-6 border-t border-gray-200">
-                        <a href="{{ route('proforma_invoices.show', $invoice->id) }}"
+                        <a href="{{ route('proforma-invoices.show', $invoice->id) }}"
                            class="bg-gray-500 hover:bg-gray-600 text-white px-8 py-3 rounded-lg transition-all font-medium">
                             لغو
                         </a>

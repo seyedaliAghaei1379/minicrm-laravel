@@ -102,15 +102,15 @@ class OrderController extends Controller
      */
     public function create(Request $request)
     {
-        $customers = Customer::where('is_active', true)
+        $customers = Customer::where('status', 'active')
             ->orderBy('name')
             ->get();
 
-        $warehouses = Warehouse::where('is_active', true)
+        $warehouses = Warehouse::where('status', 'active')
             ->orderBy('name')
             ->get();
 
-        $products = Product::where('is_active', true)
+        $products = Product::where('status', 'active')
 //            ->where('is_trackable', true) // Changed from 'track_inventory'
 //            ->with('unit')
             ->orderBy('name')

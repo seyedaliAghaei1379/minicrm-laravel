@@ -10,7 +10,7 @@
                 <p class="text-gray-600 mt-1">مدیریت و پیگیری پیش‌فاکتورهای مشتریان</p>
             </div>
             <div class="flex justify-end">
-                <a href="{{ route('proforma_invoices.create') }}"
+                <a href="{{ route('proforma-invoices.create') }}"
                    class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-lg hover:shadow-xl">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>
@@ -113,7 +113,7 @@
 
         <!-- فرم فیلتر و جستجو -->
         <div class="bg-white rounded-xl shadow-lg p-6">
-            <form action="{{ route('proforma_invoices.index') }}" method="GET" class="space-y-4">
+            <form action="{{ route('proforma-invoices.index') }}" method="GET" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">جستجو</label>
@@ -155,7 +155,7 @@
                             </svg>
                             فیلتر
                         </button>
-                        <a href="{{ route('proforma_invoices.index') }}"
+                        <a href="{{ route('proforma-invoices.index') }}"
                            class="bg-gray-500 hover:bg-gray-600 text-white font-medium py-2 px-6 rounded-lg transition-all flex items-center gap-2">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
@@ -191,7 +191,7 @@
                     @forelse($invoices as $invoice)
                         <tr class="hover:bg-gray-50 transition-colors">
                             <td class="px-4 py-4 whitespace-nowrap">
-                                <a href="{{ route('proforma_invoices.show', $invoice->id) }}"
+                                <a href="{{ route('proforma-invoices.show', $invoice->id) }}"
                                    class="text-blue-600 hover:text-blue-800 font-mono text-sm font-medium flex items-center gap-1">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
@@ -256,7 +256,7 @@
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap text-sm font-medium">
                                 <div class="flex gap-2 justify-end">
-                                    <a href="{{ route('proforma_invoices.show', $invoice->id) }}"
+                                    <a href="{{ route('proforma-invoices.show', $invoice->id) }}"
                                        class="text-blue-600 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 p-2 rounded-lg transition-colors"
                                        title="مشاهده">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -271,14 +271,14 @@
 {{--                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>--}}
 {{--                                        </svg>--}}
 {{--                                    </a>--}}
-                                    <a href="{{ route('proforma_invoices.print', $invoice->id) }}" target="_blank"
+                                    <a href="{{ route('proforma-invoices.print', $invoice->id) }}" target="_blank"
                                        class="text-green-600 hover:text-green-900 bg-green-50 hover:bg-green-100 p-2 rounded-lg transition-colors"
                                        title="چاپ">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
                                         </svg>
                                     </a>
-                                    <form action="{{ route('proforma_invoices.destroy', $invoice->id) }}" method="POST" class="inline">
+                                    <form action="{{ route('proforma-invoices.destroy', $invoice->id) }}" method="POST" class="inline">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit"
@@ -302,7 +302,7 @@
                                     </svg>
                                     <p class="text-lg font-medium mb-2">هیچ پیش‌فاکتوری یافت نشد</p>
                                     <p class="text-sm mb-4">می‌توانید اولین پیش‌فاکتور را ایجاد کنید</p>
-                                    <a href="{{ route('proforma_invoices.create') }}"
+                                    <a href="{{ route('proforma-invoices.create') }}"
                                        class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors flex items-center gap-2">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/>

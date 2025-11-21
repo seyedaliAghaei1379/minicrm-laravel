@@ -16,7 +16,7 @@
             </div>
 
             <div class="flex flex-wrap gap-3">
-                <a href="{{ route('proforma_invoices.print', $invoice->id) }}" target="_blank"
+                <a href="{{ route('proforma-invoices.print', $invoice->id) }}" target="_blank"
                    class="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
@@ -24,7 +24,7 @@
                     چاپ پیش‌فاکتور
                 </a>
                 @if($invoice->status !== 'converted')
-                    <a href="{{ route('proforma_invoices.edit', $invoice->id) }}"
+                    <a href="{{ route('proforma-invoices.edit', $invoice->id) }}"
                        class="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -40,7 +40,7 @@
 {{--                        تبدیل به سفارش--}}
 {{--                    </a>--}}
                 @endif
-                <a href="{{ route('proforma_invoices.index') }}"
+                <a href="{{ route('proforma-invoices.index') }}"
                    class="inline-flex items-center gap-2 bg-gray-600 hover:bg-gray-700 text-white font-medium px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
@@ -270,7 +270,7 @@
                     </h3>
 
                     <!-- تغییر وضعیت پیش‌فاکتور -->
-                    <form action="{{ route('proforma_invoices.update-status', $invoice->id) }}" method="POST" class="mb-5">
+                    <form action="{{ route('proforma-invoices.update-status', $invoice->id) }}" method="POST" class="mb-5">
                         @csrf
                         <label class="block text-sm font-medium text-gray-700 mb-2">وضعیت پیش‌فاکتور</label>
                         <select name="status" class="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all">
@@ -372,15 +372,15 @@
                     <h3 class="font-bold text-gray-800 mb-4">عملیات</h3>
                     <div class="space-y-3">
                         @if($invoice->status !== 'converted')
-                            <a href="{{ route('proforma_invoices.edit', $invoice->id) }}" class="w-full block text-center bg-amber-500 hover:bg-amber-600 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all">
+                            <a href="{{ route('proforma-invoices.edit', $invoice->id) }}" class="w-full block text-center bg-amber-500 hover:bg-amber-600 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all">
                                 ویرایش پیش‌فاکتور
                             </a>
                         @endif
-                        <a href="{{ route('proforma_invoices.print', $invoice->id) }}" target="_blank" class="w-full block text-center bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all">
+                        <a href="{{ route('proforma-invoices.print', $invoice->id) }}" target="_blank" class="w-full block text-center bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all">
                             چاپ پیش‌فاکتور
                         </a>
                         @if($invoice->status !== 'converted')
-                            <form action="{{ route('proforma_invoices.destroy', $invoice->id) }}" method="POST" onsubmit="return confirm('آیا از حذف این پیش‌فاکتور اطمینان دارید؟')">
+                            <form action="{{ route('proforma-invoices.destroy', $invoice->id) }}" method="POST" onsubmit="return confirm('آیا از حذف این پیش‌فاکتور اطمینان دارید؟')">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-medium py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all">
                                     حذف پیش‌فاکتور

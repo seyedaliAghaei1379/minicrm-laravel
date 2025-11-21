@@ -82,8 +82,7 @@ class ProformaInvoiceController extends Controller
             ->get();
 
         $products = Product::active()
-            ->select('id', 'name', 'sku', 'description', 'price', 'cost_price', 'stock_quantity')
-            ->orderBy('name')
+            ->orderBy('id')
             ->get();
 
         $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
@@ -163,7 +162,7 @@ class ProformaInvoiceController extends Controller
 
             DB::commit();
 
-            return redirect()->route('proforma_invoices.show', $proformaInvoice->id)
+            return redirect()->route('proforma-invoices.show', $proformaInvoice->id)
                 ->with('success', 'پیش‌فاکتور با موفقیت ایجاد شد.');
 
         } catch (\Exception $e) {
@@ -186,6 +185,9 @@ class ProformaInvoiceController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
+    /**
+     * Show the form for editing the specified resource.
+     */
     public function edit(string $id): View
     {
         $invoice = ProformaInvoice::with(['customer', 'items.product'])->findOrFail($id);
@@ -199,8 +201,18 @@ class ProformaInvoiceController extends Controller
         $products = Product::active()->get();
         $paymentMethods = ['نقدی', 'کارت بانکی', 'آنلاین', 'چک', 'اعتباری', 'نسیه'];
 
-        return view('proforma_invoices.edit', compact('invoice', 'customers', 'products', 'paymentMethods'));
+        // تعریف وضعیت‌های مجاز
+        $statuses = [
+            'draft' => 'پیش‌نویس',
+            'sent' => 'ارسال شده',
+            'accepted' => 'تایید شده',
+            'rejected' => 'رد شده',
+            'converted' => 'تبدیل شده'
+        ];
+
+        return view('proforma_invoices.edit', compact('invoice', 'customers', 'products', 'paymentMethods', 'statuses'));
     }
+
 
     /**
      * Update the specified resource in storage.
@@ -282,7 +294,7 @@ class ProformaInvoiceController extends Controller
 
             DB::commit();
 
-            return redirect()->route('proforma_invoices.show', $invoice->id)
+            return redirect()->route('proforma-invoices.show', $invoice->id)
                 ->with('success', 'پیش‌فاکتور با موفقیت بروزرسانی شد.');
 
         } catch (\Exception $e) {
@@ -308,7 +320,7 @@ class ProformaInvoiceController extends Controller
 
         $invoice->delete();
 
-        return redirect()->route('proforma_invoices.index')
+        return redirect()->route('proforma-invoices.index')
             ->with('success', 'پیش‌فاکتور با موفقیت حذف شد.');
     }
 

@@ -8,7 +8,7 @@
             <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200">
                 جزئیات موجودی: {{ $inventory->product->name }}
             </h2>
-            <a href="{{ route('inventory.index') }}"
+            <a href="{{ route('inventories.index') }}"
                class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                 بازگشت
             </a>
@@ -202,11 +202,11 @@
                                 عملیات
                             </h3>
                             <div class="space-y-3">
-                                <a href="{{ route('inventory.edit', $inventory->id) }}"
+                                <a href="{{ route('inventories.edit', $inventory->id) }}"
                                    class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg block text-center transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2">
                                     ویرایش موجودی
                                 </a>
-                                <form action="{{ route('inventory.destroy', $inventory->id) }}" method="POST" class="inline">
+                                <form action="{{ route('inventories.destroy', $inventory->id) }}" method="POST" class="inline">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit"

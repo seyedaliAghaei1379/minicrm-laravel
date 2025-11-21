@@ -12,10 +12,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('transaction_id')->constrained('warehouse_transactions')->onDelete('cascade');
             $table->foreignId('batch_id')->constrained('inventory_batches')->onDelete('cascade');
-
-            $table->decimal('quantity', 15, 3)->comment('چقدر از این بچ استفاده شده');
+            $table->decimal('quantity_used', 15, 3)->comment('چقدر از این بچ استفاده شده');
             $table->decimal('unit_cost', 15, 2)->comment('قیمت واحد (کپی از بچ)');
-            $table->decimal('total_cost', 15, 2)->storedAs('quantity * unit_cost')
+            $table->decimal('total_cost', 15, 2)->storedAs('quantity_used * unit_cost')
                 ->comment('هزینه کل');
 
             $table->timestamps();

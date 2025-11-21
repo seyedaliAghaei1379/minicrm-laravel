@@ -16,87 +16,116 @@ class WarehouseTransactionController extends Controller
     /**
      * 📋 نمایش لیست تمام تراکنش‌ها
      */
+//    public function index(Request $request)
+//    {
+//        $query = WarehouseTransaction::with(['warehouse', 'product', 'batches']);
+//
+//        // فیلتر نوع
+//        if ($request->filled('transaction_type')) {
+//            $query->where('transaction_type', $request->type);
+//        }
+//
+//        // فیلتر انبار
+//        if ($request->filled('warehouse_id')) {
+//            $query->where('warehouse_id', $request->warehouse_id);
+//        }
+//
+//        // فیلتر محصول
+//        if ($request->filled('product_id')) {
+//            $query->where('product_id', $request->product_id);
+//        }
+//
+//        // فیلتر بچ
+//        if ($request->filled('batch_id')) {
+//            $query->whereHas('batches', function($q) use ($request) {
+//                $q->where('batch_id', $request->batch_id);
+//            });
+//        }
+//
+//        // فیلتر سفارش
+//        if ($request->filled('order_id')) {
+//            $query->where('order_id', $request->order_id);
+//        }
+//
+//        // فیلتر تاریخ
+//        if ($request->filled('from_date')) {
+//            $query->whereDate('transaction_date', '>=', $request->from_date);
+//        }
+//        if ($request->filled('to_date')) {
+//            $query->whereDate('transaction_date', '<=', $request->to_date);
+//        }
+//
+//        // فیلتر وضعیت
+//        if ($request->filled('status')) {
+//            $query->where('status', $request->status);
+//        }
+//
+//        $transactions = $query->latest()->paginate(20);
+//
+//        // داده‌های فیلترها
+//        $warehouses = Warehouse::active()->get();
+//        $products = Product::active()->get();
+//
+//        return view('warehouse-transactions.index', compact('transactions', 'warehouses', 'products'));
+//    }
     public function index(Request $request)
     {
-        $query = WarehouseTransaction::with([
-            'product',
-            'warehouse',
-            'batch',
-            'order',
-            'user'
-        ]);
+        $query = WarehouseTransaction::with(['warehouse', 'product', 'batches']);
 
-        // فیلتر بر اساس نوع تراکنش
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
+        // ✅ محاسبه آمار قبل از اعمال فیلترها
+        $stats = $this->calculateStats($request);
+
+        // فیلتر نوع (✅ اصلاح: transaction_type به جای type)
+        if ($request->filled('transaction_type')) {
+            $query->where('transaction_type', $request->transaction_type);
         }
 
-        // فیلتر بر اساس محصول
-        if ($request->filled('product_id')) {
-            $query->where('product_id', $request->product_id);
-        }
-
-        // فیلتر بر اساس انبار
+        // فیلتر انبار
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        // فیلتر بر اساس بچ
+        // فیلتر محصول
+        if ($request->filled('product_id')) {
+            $query->where('product_id', $request->product_id);
+        }
+
+        // فیلتر بچ (✅ اصلاح شد)
         if ($request->filled('batch_id')) {
-            $query->where('batch_id', $request->batch_id);
-        }
-
-        // فیلتر بر اساس سفارش
-        if ($request->filled('order_id')) {
-            $query->where('order_id', $request->order_id);
-        }
-
-        // فیلتر بر اساس کاربر
-        if ($request->filled('user_id')) {
-            $query->where('user_id', $request->user_id);
-        }
-
-        // فیلتر بر اساس بازه زمانی
-        if ($request->filled('date_from')) {
-            $query->whereDate('transaction_date', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('transaction_date', '<=', $request->date_to);
-        }
-
-        // جستجو در شماره مرجع و یادداشت‌ها
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('reference_number', 'LIKE', "%{$search}%")
-                    ->orWhere('notes', 'LIKE', "%{$search}%");
+            $query->whereHas('batches', function($q) use ($request) {
+                $q->where('inventory_batches.id', $request->batch_id);
             });
         }
 
-        // مرتب‌سازی
-        $sortBy = $request->get('sort_by', 'transaction_date');
-        $sortOrder = $request->get('sort_order', 'desc');
-        $query->orderBy($sortBy, $sortOrder);
+        // فیلتر تاریخ
+        if ($request->filled('from_date')) {
+            $query->whereDate('transaction_date', '>=', $request->from_date);
+        }
 
-        $transactions = $query->paginate(50);
+        if ($request->filled('to_date')) {
+            $query->whereDate('transaction_date', '<=', $request->to_date);
+        }
 
-        // آمار کلی
-        $stats = $this->calculateStats($request);
+        // فیلتر وضعیت
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
 
-        // داده‌های مورد نیاز برای فیلترها
-        $products = Product::where('status', 'active')->get();
+        $transactions = $query->latest('transaction_date')->paginate(20);
+
+        // داده‌های فیلترها
         $warehouses = Warehouse::where('status', 'active')->get();
-        $types = ['in', 'out', 'transfer', 'adjustment'];
+        $products = Product::where('status', 'active')->get();
 
+        // ✅ ارسال $stats به View
         return view('warehouse-transactions.index', compact(
             'transactions',
-            'stats',
-            'products',
             'warehouses',
-            'types'
+            'products',
+            'stats' // ✅ اضافه شد
         ));
     }
+
 
     /**
      * 📄 نمایش جزئیات یک تراکنش
@@ -133,83 +162,7 @@ class WarehouseTransactionController extends Controller
         return view('warehouse-transactions.show', compact('transaction', 'transactionInfo'));
     }
 
-    /**
-     * 📝 فرم ایجاد تراکنش جدید (دستی)
-     */
-    public function create()
-    {
-        $products = Product::where('status', 'active')->get();
-        $warehouses = Warehouse::where('status', 'active')->get();
-        $types = ['in', 'out', 'adjustment'];
 
-        return view('warehouse-transactions.create', compact('products', 'warehouses', 'types'));
-    }
-
-    /**
-     * 💾 ذخیره تراکنش جدید (دستی)
-     */
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
-            'batch_id' => 'nullable|exists:inventory_batches,id',
-            'type' => 'required|in:in,out,adjustment',
-            'quantity' => 'required|numeric|min:0.01',
-            'unit_cost' => 'required|numeric|min:0',
-            'transaction_date' => 'required|date|before_or_equal:today',
-            'reference_number' => 'nullable|string|max:100',
-            'notes' => 'nullable|string',
-        ]);
-
-        try {
-            DB::beginTransaction();
-
-            // اگر نوع تراکنش 'out' است، بررسی موجودی
-            if ($validated['type'] === 'out') {
-                $available = $this->getAvailableQuantity(
-                    $validated['product_id'],
-                    $validated['warehouse_id']
-                );
-
-                if ($available < $validated['quantity']) {
-                    return back()
-                        ->withInput()
-                        ->with('error', "موجودی کافی نیست. موجودی فعلی: {$available}");
-                }
-            }
-
-            // ایجاد تراکنش
-            $transaction = WarehouseTransaction::create([
-                'product_id' => $validated['product_id'],
-                'warehouse_id' => $validated['warehouse_id'],
-                'batch_id' => $validated['batch_id'] ?? null,
-                'type' => $validated['type'],
-                'quantity' => $validated['quantity'],
-                'unit_cost' => $validated['unit_cost'],
-                'transaction_date' => $validated['transaction_date'],
-                'reference_number' => $validated['reference_number'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-                'user_id' => auth()->id(),
-            ]);
-
-            // به‌روزرسانی موجودی بر اساس نوع تراکنش
-            $this->updateInventoryFromTransaction($transaction);
-
-            DB::commit();
-
-            return redirect()
-                ->route('warehouse-transactions.show', $transaction->id)
-                ->with('success', 'تراکنش با موفقیت ثبت شد.');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()
-                ->withInput()
-                ->with('error', 'خطا در ثبت تراکنش: ' . $e->getMessage());
-        }
-    }
 
     /**
      * 🔄 برگشت زدن تراکنش (Reverse Transaction)
@@ -262,176 +215,6 @@ class WarehouseTransactionController extends Controller
         }
     }
 
-    /**
-     * 📊 نمایش تراکنش‌های یک محصول خاص
-     */
-    public function productTransactions($productId)
-    {
-        $product = Product::findOrFail($productId);
-
-        $transactions = WarehouseTransaction::where('product_id', $productId)
-            ->with(['warehouse', 'batch', 'order', 'user'])
-            ->orderBy('transaction_date', 'desc')
-            ->paginate(50);
-
-        // آمار محصول
-        $stats = [
-            'total_in' => WarehouseTransaction::where('product_id', $productId)
-                ->whereIn('type', ['in', 'adjustment'])
-                ->where(function($q) {
-                    $q->where('type', '!=', 'adjustment')
-                        ->orWhere(DB::raw('CAST(quantity AS SIGNED)'), '>', 0);
-                })
-                ->sum('quantity'),
-            'total_out' => WarehouseTransaction::where('product_id', $productId)
-                ->whereIn('type', ['out', 'adjustment'])
-                ->where(function($q) {
-                    $q->where('type', '!=', 'adjustment')
-                        ->orWhere(DB::raw('CAST(quantity AS SIGNED)'), '<', 0);
-                })
-                ->sum('quantity'),
-            'net_movement' => WarehouseTransaction::where('product_id', $productId)
-                    ->selectRaw('
-                    SUM(CASE
-                        WHEN type = "in" THEN quantity
-                        WHEN type = "out" THEN -quantity
-                        ELSE quantity
-                    END) as net
-                ')
-                    ->value('net') ?? 0,
-        ];
-
-        return view('warehouse-transactions.product-transactions', compact('product', 'transactions', 'stats'));
-    }
-
-    /**
-     * 📊 نمایش تراکنش‌های یک انبار خاص
-     */
-    public function warehouseTransactions($warehouseId, Request $request)
-    {
-        $warehouse = Warehouse::findOrFail($warehouseId);
-
-        $query = WarehouseTransaction::where('warehouse_id', $warehouseId)
-            ->with(['product', 'batch', 'order', 'user']);
-
-        // فیلتر بر اساس بازه زمانی
-        if ($request->filled('date_from')) {
-            $query->whereDate('transaction_date', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('transaction_date', '<=', $request->date_to);
-        }
-
-        // فیلتر بر اساس نوع
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
-        }
-
-        $transactions = $query->orderBy('transaction_date', 'desc')->paginate(50);
-
-        // آمار انبار
-        $stats = [
-            'total_transactions' => $transactions->total(),
-            'total_in' => WarehouseTransaction::where('warehouse_id', $warehouseId)
-                ->where('type', 'in')
-                ->sum('quantity'),
-            'total_out' => WarehouseTransaction::where('warehouse_id', $warehouseId)
-                ->where('type', 'out')
-                ->sum('quantity'),
-            'total_value' => WarehouseTransaction::where('warehouse_id', $warehouseId)
-                ->where('type', 'in')
-                ->sum(DB::raw('quantity * unit_cost')),
-        ];
-
-        return view('warehouse-transactions.warehouse-transactions', compact('warehouse', 'transactions', 'stats'));
-    }
-
-    /**
-     * 📊 نمایش تراکنش‌های یک بچ خاص
-     */
-    public function batchTransactions($batchId)
-    {
-        $batch = InventoryBatch::with(['product', 'warehouse'])->findOrFail($batchId);
-
-        $transactions = WarehouseTransaction::where('batch_id', $batchId)
-            ->with(['warehouse', 'order', 'user'])
-            ->orderBy('transaction_date', 'desc')
-            ->get();
-
-        // آمار بچ
-        $stats = [
-            'total_transactions' => $transactions->count(),
-            'total_in' => $transactions->where('type', 'in')->sum('quantity'),
-            'total_out' => $transactions->where('type', 'out')->sum('quantity'),
-            'current_quantity' => $batch->available_quantity,
-        ];
-
-        return view('warehouse-transactions.batch-transactions', compact('batch', 'transactions', 'stats'));
-    }
-
-    /**
-     * 📊 نمایش تراکنش‌های یک سفارش خاص
-     */
-    public function orderTransactions($orderId)
-    {
-        $order = Order::with(['customer', 'items.product'])->findOrFail($orderId);
-
-        $transactions = WarehouseTransaction::where('order_id', $orderId)
-            ->with(['product', 'warehouse', 'batch', 'user'])
-            ->orderBy('transaction_date', 'desc')
-            ->get();
-
-        // آمار سفارش
-        $stats = [
-            'total_items' => $order->items->count(),
-            'total_quantity_ordered' => $order->items->sum('quantity'),
-            'total_quantity_processed' => $transactions->sum('quantity'),
-            'processing_percentage' => $order->items->sum('quantity') > 0
-                ? ($transactions->sum('quantity') / $order->items->sum('quantity')) * 100
-                : 0,
-        ];
-
-        return view('warehouse-transactions.order-transactions', compact('order', 'transactions', 'stats'));
-    }
-
-    /**
-     * 📊 گزارش حرکت کالا (Movement Report)
-     */
-    public function movementReport(Request $request)
-    {
-        $dateFrom = $request->get('date_from', now()->subMonth()->format('Y-m-d'));
-        $dateTo = $request->get('date_to', now()->format('Y-m-d'));
-
-        $movements = WarehouseTransaction::selectRaw('
-                product_id,
-                warehouse_id,
-                SUM(CASE WHEN type = "in" THEN quantity ELSE 0 END) as total_in,
-                SUM(CASE WHEN type = "out" THEN quantity ELSE 0 END) as total_out,
-                SUM(CASE
-                    WHEN type = "in" THEN quantity
-                    WHEN type = "out" THEN -quantity
-                    ELSE 0
-                END) as net_movement,
-                COUNT(*) as transaction_count
-            ')
-            ->with(['product', 'warehouse'])
-            ->whereBetween('transaction_date', [$dateFrom, $dateTo])
-            ->groupBy('product_id', 'warehouse_id')
-            ->having('transaction_count', '>', 0)
-            ->get();
-
-        // آمار کلی
-        $stats = [
-            'total_products' => $movements->unique('product_id')->count(),
-            'total_warehouses' => $movements->unique('warehouse_id')->count(),
-            'total_transactions' => WarehouseTransaction::whereBetween('transaction_date', [$dateFrom, $dateTo])->count(),
-            'total_in' => $movements->sum('total_in'),
-            'total_out' => $movements->sum('total_out'),
-        ];
-
-        return view('warehouse-transactions.movement-report', compact('movements', 'stats', 'dateFrom', 'dateTo'));
-    }
 
     /**
      * 📤 خروجی CSV تراکنش‌ها
@@ -526,13 +309,13 @@ class WarehouseTransactionController extends Controller
     /**
      * محاسبه آمار کلی
      */
-    private function calculateStats($request)
+    public function calculateStats($request)
     {
         $query = WarehouseTransaction::query();
 
-        // اعمال فیلترهای مشابه متد index
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
+        // اعمال فیلترها
+        if ($request->filled('transaction_type')) {
+            $query->where('transaction_type', $request->transaction_type);
         }
 
         if ($request->filled('product_id')) {
@@ -543,23 +326,46 @@ class WarehouseTransactionController extends Controller
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        if ($request->filled('date_from')) {
-            $query->whereDate('transaction_date', '>=', $request->date_from);
+        if ($request->filled('from_date')) {
+            $query->whereDate('transaction_date', '>=', $request->from_date);
         }
 
-        if ($request->filled('date_to')) {
-            $query->whereDate('transaction_date', '<=', $request->date_to);
+        if ($request->filled('to_date')) {
+            $query->whereDate('transaction_date', '<=', $request->to_date);
+        }
+
+        // ✅ محاسبه total_value از جدول transaction_batch_details
+        $totalValueQuery = WarehouseTransaction::query()
+            ->join('transaction_batch_details', 'warehouse_transactions.id', '=', 'transaction_batch_details.transaction_id')
+            ->where('warehouse_transactions.transaction_type', 'IN');
+
+        // اعمال فیلترهای مشابه
+        if ($request->filled('product_id')) {
+            $totalValueQuery->where('warehouse_transactions.product_id', $request->product_id);
+        }
+
+        if ($request->filled('warehouse_id')) {
+            $totalValueQuery->where('warehouse_transactions.warehouse_id', $request->warehouse_id);
+        }
+
+        if ($request->filled('from_date')) {
+            $totalValueQuery->whereDate('warehouse_transactions.transaction_date', '>=', $request->from_date);
+        }
+
+        if ($request->filled('to_date')) {
+            $totalValueQuery->whereDate('warehouse_transactions.transaction_date', '<=', $request->to_date);
         }
 
         return [
             'total_transactions' => $query->count(),
-            'total_in' => (clone $query)->where('type', 'in')->sum('quantity'),
-            'total_out' => (clone $query)->where('type', 'out')->sum('quantity'),
-            'total_value' => (clone $query)->where('type', 'in')->sum(DB::raw('quantity * unit_cost')),
+            'total_in' => (clone $query)->where('transaction_type', 'IN')->sum('quantity'),
+            'total_out' => (clone $query)->where('transaction_type', 'OUT')->sum('quantity'),
+            'total_value' => $totalValueQuery->sum('transaction_batch_details.total_cost'), // ✅ اصلاح شد
             'unique_products' => (clone $query)->distinct('product_id')->count(),
             'unique_warehouses' => (clone $query)->distinct('warehouse_id')->count(),
         ];
     }
+
 
     /**
      * دریافت موجودی در دسترس

@@ -92,7 +92,7 @@ class InventoryBatchController extends Controller
         $warehouses = Warehouse::where('status', 'active')->get();
         $suppliers = Supplier::where('status', 'active')->get();
 
-        return view('inventory-batches.index', compact(
+        return view('inventories-batches.index', compact(
             'batches',
             'stats',
             'products',
@@ -128,7 +128,7 @@ class InventoryBatchController extends Controller
             'age_in_days' => $batch->created_at->diffInDays(now()),
         ];
 
-        return view('inventory-batches.show', compact('batch', 'batchInfo'));
+        return view('inventories-batches.show', compact('batch', 'batchInfo'));
     }
 
     /**
@@ -140,7 +140,7 @@ class InventoryBatchController extends Controller
         $warehouses = Warehouse::where('status', 'active')->get();
         $suppliers = Supplier::where('status', 'active')->get();
 
-        return view('inventory-batches.create', compact('products', 'warehouses', 'suppliers'));
+        return view('inventories-batches.create', compact('products', 'warehouses', 'suppliers'));
     }
 
     /**
@@ -199,7 +199,7 @@ class InventoryBatchController extends Controller
             DB::commit();
 
             return redirect()
-                ->route('inventory-batches.show', $batch->id)
+                ->route('inventories-batches.show', $batch->id)
                 ->with('success', 'بچ جدید با موفقیت ایجاد شد.');
 
         } catch (\Exception $e) {
@@ -227,7 +227,7 @@ class InventoryBatchController extends Controller
         $warehouses = Warehouse::where('status', 'active')->get();
         $suppliers = Supplier::where('status', 'active')->get();
 
-        return view('inventory-batches.edit', compact('batch', 'products', 'warehouses', 'suppliers'));
+        return view('inventories-batches.edit', compact('batch', 'products', 'warehouses', 'suppliers'));
     }
 
     /**
@@ -276,7 +276,7 @@ class InventoryBatchController extends Controller
             DB::commit();
 
             return redirect()
-                ->route('inventory-batches.show', $batch->id)
+                ->route('inventories-batches.show', $batch->id)
                 ->with('success', 'بچ با موفقیت به‌روزرسانی شد.');
 
         } catch (\Exception $e) {
@@ -328,7 +328,7 @@ class InventoryBatchController extends Controller
             DB::commit();
 
             return redirect()
-                ->route('inventory-batches.index')
+                ->route('inventories-batches.index')
                 ->with('success', 'بچ با موفقیت غیرفعال شد.');
 
         } catch (\Exception $e) {
@@ -365,7 +365,7 @@ class InventoryBatchController extends Controller
                 : 0,
         ];
 
-        return view('inventory-batches.product-batches', compact('product', 'batches', 'stats'));
+        return view('inventories-batches.product-batches', compact('product', 'batches', 'stats'));
     }
 
     /**
@@ -394,7 +394,7 @@ class InventoryBatchController extends Controller
                 ->sum(DB::raw('available_quantity * unit_cost')),
         ];
 
-        return view('inventory-batches.warehouse-batches', compact('warehouse', 'batches', 'stats'));
+        return view('inventories-batches.warehouse-batches', compact('warehouse', 'batches', 'stats'));
     }
 
     /**
@@ -418,7 +418,7 @@ class InventoryBatchController extends Controller
             }),
         ];
 
-        return view('inventory-batches.expired', compact('batches', 'stats'));
+        return view('inventories-batches.expired', compact('batches', 'stats'));
     }
 
     /**
@@ -457,7 +457,7 @@ class InventoryBatchController extends Controller
                 ->count(),
         ];
 
-        return view('inventory-batches.expiring', compact('batches', 'categorized', 'days'));
+        return view('inventories-batches.expiring', compact('batches', 'categorized', 'days'));
     }
 
     /**

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
-use App\Models\Category;
+use App\Models\ProductCategory;
 use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
@@ -78,7 +78,7 @@ class ProductController extends Controller
 
         $products = $query->paginate($request->get('per_page', 15));
 
-        // محاسبه آمار
+        // محاسبه آمار برای هر محصول
         $products->getCollection()->transform(function ($product) {
             $product->total_stock = $product->total_stock;
             $product->average_cost = $product->average_cost;
@@ -87,12 +87,16 @@ class ProductController extends Controller
             return $product;
         });
 
-        return response()->json([
-            'success' => true,
-            'data' => $products,
-            'categories' => Category::active()->get(),
-            'suppliers' => Supplier::active()->get(),
-        ]);
+        // دریافت داده‌های فیلترها
+        $categories = ProductCategory::active()->ordered()->get();
+        $suppliers = Supplier::active()->get();
+        $totalProducts = Product::count();
+        $activeProducts = Product::where('status', 'active')
+            ->with(['category', 'supplier'])
+            ->orderBy('name')
+            ->count();
+
+        return view('products.index', compact('products', 'categories', 'suppliers' , 'totalProducts', 'activeProducts'));
     }
 
     /**
@@ -100,11 +104,10 @@ class ProductController extends Controller
      */
     public function create()
     {
-        return response()->json([
-            'success' => true,
-            'categories' => Category::active()->get(),
-            'suppliers' => Supplier::active()->get(),
-        ]);
+        $categories = ProductCategory::active()->ordered()->get();
+        $suppliers = Supplier::active()->get();
+
+        return view('products.create', compact('categories', 'suppliers'));
     }
 
     /**
@@ -117,7 +120,7 @@ class ProductController extends Controller
             'sku' => 'nullable|string|max:100|unique:products,sku',
             'barcode' => 'nullable|string|max:100|unique:products,barcode',
             'description' => 'nullable|string',
-            'category_id' => 'nullable|exists:categories,id',
+            'category_id' => 'nullable|exists:product_categories,id',
             'supplier_id' => 'nullable|exists:suppliers,id',
             'unit' => 'required|string|max:50',
             'price' => 'required|numeric|min:0',
@@ -143,29 +146,30 @@ class ProductController extends Controller
                 $validated['image'] = $request->file('image')->store('products', 'public');
             }
 
+            // مدیریت checkbox
+            $validated['is_trackable'] = $request->has('is_trackable');
             $validated['created_by'] = auth()->id();
 
             $product = Product::create($validated);
 
             DB::commit();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'محصول با موفقیت ایجاد شد.',
-                'data' => $product->load(['category', 'supplier']),
-            ], 201);
+            return redirect()
+                ->route('products.show', $product->id)
+                ->with('success', 'محصول با موفقیت ایجاد شد.');
 
         } catch (\Exception $e) {
             DB::rollBack();
 
+            // حذف تصویر آپلود شده در صورت خطا
             if (isset($validated['image'])) {
                 Storage::disk('public')->delete($validated['image']);
             }
 
-            return response()->json([
-                'success' => false,
-                'message' => 'خطا در ایجاد محصول: ' . $e->getMessage(),
-            ], 500);
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'خطا در ایجاد محصول: ' . $e->getMessage());
         }
     }
 
@@ -205,12 +209,7 @@ class ProductController extends Controller
             ];
         });
 
-        return response()->json([
-            'success' => true,
-            'data' => $product,
-            'stats' => $stats,
-            'warehouse_stock' => $warehouseStock,
-        ]);
+        return view('products.show', compact('product', 'stats', 'warehouseStock'));
     }
 
     /**
@@ -219,13 +218,10 @@ class ProductController extends Controller
     public function edit($id)
     {
         $product = Product::with(['category', 'supplier'])->findOrFail($id);
+        $categories = ProductCategory::active()->ordered()->get();
+        $suppliers = Supplier::active()->get();
 
-        return response()->json([
-            'success' => true,
-            'data' => $product,
-            'categories' => Category::active()->get(),
-            'suppliers' => Supplier::active()->get(),
-        ]);
+        return view('products.edit', compact('product', 'categories', 'suppliers'));
     }
 
     /**
@@ -240,7 +236,7 @@ class ProductController extends Controller
             'sku' => 'nullable|string|max:100|unique:products,sku,' . $id,
             'barcode' => 'nullable|string|max:100|unique:products,barcode,' . $id,
             'description' => 'nullable|string',
-            'category_id' => 'nullable|exists:categories,id',
+            'category_id' => 'nullable|exists:product_categories,id',
             'supplier_id' => 'nullable|exists:suppliers,id',
             'unit' => 'required|string|max:50',
             'price' => 'required|numeric|min:0',
@@ -265,32 +261,34 @@ class ProductController extends Controller
                 $validated['image'] = $request->file('image')->store('products', 'public');
             }
 
+            // مدیریت checkbox
+            $validated['is_trackable'] = $request->has('is_trackable');
+
             $product->update($validated);
 
             DB::commit();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'محصول با موفقیت بروزرسانی شد.',
-                'data' => $product->load(['category', 'supplier']),
-            ]);
+            return redirect()
+                ->route('products.show', $product->id)
+                ->with('success', 'محصول با موفقیت بروزرسانی شد.');
 
         } catch (\Exception $e) {
             DB::rollBack();
 
+            // حذف تصویر جدید در صورت خطا
             if (isset($validated['image']) && $validated['image'] !== $product->image) {
                 Storage::disk('public')->delete($validated['image']);
             }
 
-            return response()->json([
-                'success' => false,
-                'message' => 'خطا در بروزرسانی محصول: ' . $e->getMessage(),
-            ], 500);
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'خطا در بروزرسانی محصول: ' . $e->getMessage());
         }
     }
 
     /**
-     * حذف محصول
+     * حذف محصول (Soft Delete)
      */
     public function destroy($id)
     {
@@ -298,44 +296,35 @@ class ProductController extends Controller
 
         // بررسی وجود موجودی
         if ($product->total_stock > 0) {
-            return response()->json([
-                'success' => false,
-                'message' => 'امکان حذف محصول با موجودی موجود وجود ندارد. ابتدا موجودی را به صفر برسانید.',
-            ], 422);
+            return redirect()
+                ->back()
+                ->with('error', 'امکان حذف محصول با موجودی موجود وجود ندارد. ابتدا موجودی را به صفر برسانید.');
         }
 
         // بررسی وجود تراکنش‌های مرتبط
         if ($product->orderItems()->exists() || $product->proformaInvoiceItems()->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'این محصول در سفارشات یا پیش‌فاکتورها استفاده شده و قابل حذف نیست.',
-            ], 422);
+            return redirect()
+                ->back()
+                ->with('error', 'این محصول در سفارشات یا پیش‌فاکتورها استفاده شده و قابل حذف نیست.');
         }
 
         DB::beginTransaction();
 
         try {
-            // حذف تصویر
-            if ($product->image) {
-                Storage::disk('public')->delete($product->image);
-            }
-
             $product->delete();
 
             DB::commit();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'محصول با موفقیت حذف شد.',
-            ]);
+            return redirect()
+                ->route('products.index')
+                ->with('success', 'محصول با موفقیت حذف شد.');
 
         } catch (\Exception $e) {
             DB::rollBack();
 
-            return response()->json([
-                'success' => false,
-                'message' => 'خطا در حذف محصول: ' . $e->getMessage(),
-            ], 500);
+            return redirect()
+                ->back()
+                ->with('error', 'خطا در حذف محصول: ' . $e->getMessage());
         }
     }
 
@@ -353,10 +342,9 @@ class ProductController extends Controller
             $request->get('limit', 50)
         );
 
-        return response()->json([
-            'success' => true,
-            'data' => $transactions,
-        ]);
+        $warehouses = Warehouse::active()->get();
+
+        return view('products.transactions', compact('product', 'transactions', 'warehouses', 'warehouseId'));
     }
 
     /**
@@ -368,15 +356,103 @@ class ProductController extends Controller
         $warehouseId = $request->get('warehouse_id');
 
         $batches = $product->getAvailableBatches($warehouseId);
+        $warehouses = Warehouse::active()->get();
 
-        return response()->json([
-            'success' => true,
-            'data' => $batches,
-        ]);
+        return view('products.batches', compact('product', 'batches', 'warehouses', 'warehouseId'));
     }
 
     /**
-     * محاسبه قیمت تمام شده برای فروش
+     * گزارش محصولات با موجودی کم
+     */
+    public function lowStock(Request $request)
+    {
+        $warehouseId = $request->get('warehouse_id');
+        $products = $this->inventoryService->getLowStockProducts($warehouseId);
+        $warehouses = Warehouse::active()->get();
+
+        return view('products.low-stock', compact('products', 'warehouses', 'warehouseId'));
+    }
+
+    /**
+     * نمایش محصولات حذف شده
+     */
+    public function trashed(Request $request)
+    {
+        $query = Product::onlyTrashed()->with(['category', 'supplier']);
+
+        // جستجو در محصولات حذف شده
+        if ($request->filled('search')) {
+            $query->where(function ($q) use ($request) {
+                $q->where('name', 'like', '%' . $request->search . '%')
+                    ->orWhere('sku', 'like', '%' . $request->search . '%');
+            });
+        }
+
+        $products = $query->orderBy('deleted_at', 'desc')->paginate(15);
+
+        return view('products.trashed', compact('products'));
+    }
+
+    /**
+     * بازیابی محصول حذف شده
+     */
+    public function restore($id)
+    {
+        $product = Product::withTrashed()->findOrFail($id);
+
+        if (!$product->trashed()) {
+            return redirect()
+                ->back()
+                ->with('error', 'این محصول حذف نشده است.');
+        }
+
+        $product->restore();
+
+        return redirect()
+            ->route('products.show', $product->id)
+            ->with('success', 'محصول با موفقیت بازیابی شد.');
+    }
+
+    /**
+     * حذف دائمی محصول
+     */
+    public function forceDelete($id)
+    {
+        $product = Product::withTrashed()->findOrFail($id);
+
+        if (!$product->trashed()) {
+            return redirect()
+                ->back()
+                ->with('error', 'ابتدا محصول را حذف نرم کنید.');
+        }
+
+        DB::beginTransaction();
+
+        try {
+            // حذف تصویر
+            if ($product->image) {
+                Storage::disk('public')->delete($product->image);
+            }
+
+            $product->forceDelete();
+
+            DB::commit();
+
+            return redirect()
+                ->route('products.trashed')
+                ->with('success', 'محصول به طور دائم حذف شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()
+                ->back()
+                ->with('error', 'خطا در حذف دائمی محصول: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * محاسبه قیمت تمام شده برای فروش (AJAX)
      */
     public function calculateCost(Request $request, $id)
     {
@@ -407,7 +483,7 @@ class ProductController extends Controller
     }
 
     /**
-     * بررسی موجودی محصول
+     * بررسی موجودی محصول (AJAX)
      */
     public function checkAvailability(Request $request, $id)
     {
@@ -432,43 +508,6 @@ class ProductController extends Controller
             'is_available' => $isAvailable,
             'current_stock' => $currentStock,
             'requested_quantity' => $validated['quantity'],
-        ]);
-    }
-
-    /**
-     * گزارش محصولات با موجودی کم
-     */
-    public function lowStock(Request $request)
-    {
-        $warehouseId = $request->get('warehouse_id');
-        $products = $this->inventoryService->getLowStockProducts($warehouseId);
-
-        return response()->json([
-            'success' => true,
-            'data' => $products,
-        ]);
-    }
-
-    /**
-     * بازیابی محصول حذف شده
-     */
-    public function restore($id)
-    {
-        $product = Product::withTrashed()->findOrFail($id);
-
-        if (!$product->trashed()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'این محصول حذف نشده است.',
-            ], 422);
-        }
-
-        $product->restore();
-
-        return response()->json([
-            'success' => true,
-            'message' => 'محصول با موفقیت بازیابی شد.',
-            'data' => $product,
         ]);
     }
 }

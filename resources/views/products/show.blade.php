@@ -1,282 +1,312 @@
 @extends('layouts.sidebar')
-@section('title', 'جزئیات محصول: ' . $product->name)
-@section('page-title', 'جزئیات محصول: ' . $product->name)
+@section('title', $product->name)
+@section('page-title', $product->name)
+
 @section('content')
-    <div class="max-w-6xl mx-auto space-y-6">
-        <!-- هدر و دکمه بازگشت -->
-        <div class="flex justify-between items-center">
-            <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200">
-                جزئیات محصول: {{ $product->name }}
-            </h2>
-            <a href="{{ route('products.index') }}"
-               class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
-                بازگشت
-            </a>
+    <div class="space-y-6">
+        <!-- Header -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800">{{ $product->name }}</h2>
+                <p class="text-gray-600 mt-1">مشاهده جزئیات کامل محصول</p>
+            </div>
+            <div class="flex justify-end gap-3">
+                <a href="{{ route('products.edit', $product->id) }}"
+                   class="bg-yellow-500 hover:bg-yellow-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                    </svg>
+                    ویرایش محصول
+                </a>
+                <a href="{{ route('products.index') }}"
+                   class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                    </svg>
+                    بازگشت به لیست
+                </a>
+            </div>
         </div>
 
-        <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
-            <div class="p-6 md:p-8">
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <!-- بخش اصلی -->
-                    <div class="lg:col-span-2 space-y-6">
-                        <!-- هدر محصول -->
-                        <div class="flex items-start justify-between">
-                            <div class="flex items-center gap-4">
-                                @if($product->image)
-                                    <img src="{{ Storage::url($product->image) }}"
-                                         alt="{{ $product->name }}"
-                                         class="w-20 h-20 rounded-lg object-cover shadow-md">
-                                @else
-                                    <div class="w-20 h-20 bg-gradient-to-br from-gray-300 to-gray-400 dark:from-gray-700 dark:to-gray-800 rounded-lg flex items-center justify-center shadow-md">
-                                        <i class="fas fa-box text-gray-500 dark:text-gray-400 text-3xl"></i>
-                                    </div>
-                                @endif
-                                <div>
-                                    <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ $product->name }}</h1>
-                                    <p class="text-gray-600 dark:text-gray-400 font-mono">SKU: {{ $product->sku }}</p>
-                                    <div class="flex gap-2 mt-2">
-                                    <span class="bg-{{ $product->stock_status_color }}-100 text-{{ $product->stock_status_color }}-800 text-sm px-3 py-1 rounded-full shadow-sm dark:bg-{{ $product->stock_status_color }}-900 dark:text-{{ $product->stock_status_color }}-300">
-                                        {{ $product->stock_status_text }}
-                                    </span>
-                                        @if(!$product->is_active)
-                                            <span class="bg-gray-100 text-gray-800 text-sm px-3 py-1 rounded-full shadow-sm dark:bg-gray-900 dark:text-gray-300">
-                                            غیرفعال
-                                        </span>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
+        <!-- Product Overview -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Main Info -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Basic Information Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">اطلاعات پایه</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">نام محصول</label>
+                            <p class="mt-1 text-lg font-semibold text-gray-900">{{ $product->name }}</p>
                         </div>
-
-                        <!-- شبکه اطلاعات -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <!-- اطلاعات محصول -->
-                            <div class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-blue-800 dark:text-blue-300 mb-4 pb-3 border-b border-blue-200 dark:border-blue-700 flex items-center gap-2">
-                                    اطلاعات محصول
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">نام محصول:</label>
-                                        <p class="font-medium text-gray-900 dark:text-white mt-1">{{ $product->name }}</p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">SKU:</label>
-                                        <p class="font-mono text-gray-900 dark:text-white mt-1">{{ $product->sku }}</p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">دسته‌بندی:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">{{ $product->category ?? 'ندارد' }}</p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">واحد:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">{{ $product->unit }}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- قیمت‌گذاری -->
-                            <div class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-green-800 dark:text-green-300 mb-4 pb-3 border-b border-green-200 dark:border-green-700 flex items-center gap-2">
-                                    قیمت‌گذاری
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">قیمت فروش:</label>
-                                        <p class="text-2xl font-bold text-green-600 mt-1">{{ number_format($product->price) }} تومان</p>
-                                    </div>
-                                    @if($product->cost_price)
-                                        <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">قیمت تمام شده:</label>
-                                            <p class="text-lg text-gray-900 dark:text-white mt-1">{{ number_format($product->cost_price) }} تومان</p>
-                                        </div>
-                                        <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">سود:</label>
-                                            <p class="text-lg font-bold text-blue-600 mt-1">{{ number_format($product->profit) }} تومان</p>
-                                        </div>
-                                        <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">حاشیه سود:</label>
-                                            <p class="text-lg font-bold text-green-600 mt-1">{{ number_format($product->profit_margin, 1) }}%</p>
-                                        </div>
-                                    @endif
-                                </div>
-                            </div>
-
-                            <!-- موجودی -->
-                            <div class="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-purple-800 dark:text-purple-300 mb-4 pb-3 border-b border-purple-200 dark:border-purple-700 flex items-center gap-2">
-                                    موجودی
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">موجودی فعلی:</label>
-                                        <p class="text-2xl font-bold text-purple-700 dark:text-purple-300 mt-1">
-                                            {{ number_format($product->stock_quantity) }}
-                                            <span class="text-sm font-normal text-gray-600 dark:text-gray-400">{{ $product->unit }}</span>
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">حداقل موجودی:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">{{ number_format($product->min_stock) }} {{ $product->unit }}</p>
-                                    </div>
-                                    @if($product->inventory_value)
-                                        <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">ارزش موجودی:</label>
-                                            <p class="text-lg font-bold text-purple-600 mt-1">{{ number_format($product->inventory_value) }} تومان</p>
-                                        </div>
-                                    @endif
-                                </div>
-                            </div>
-
-                            <!-- اطلاعات تکمیلی -->
-                            <div class="bg-gradient-to-br from-indigo-50 to-indigo-100 dark:from-indigo-900/20 dark:to-indigo-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-indigo-800 dark:text-indigo-300 mb-4 pb-3 border-b border-indigo-200 dark:border-indigo-700 flex items-center gap-2">
-                                    اطلاعات تکمیلی
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">تامین‌کننده:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">{{ $product->supplier->name ?? 'ندارد' }}</p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">وضعیت:</label>
-                                        <p class="mt-1">
-                                            @if($product->is_active)
-                                                <span class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm shadow-sm dark:bg-green-900 dark:text-green-300">فعال</span>
-                                            @else
-                                                <span class="bg-gray-100 text-gray-800 px-3 py-1 rounded-full text-sm shadow-sm dark:bg-gray-900 dark:text-gray-300">غیرفعال</span>
-                                            @endif
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">تاریخ ایجاد:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($product->created_at)</p>
-                                    </div>
-                                    <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">آخرین بروزرسانی:</label>
-                                        <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($product->updated_at)</p>
-                                    </div>
-                                </div>
-                            </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">کد SKU</label>
+                            <p class="mt-1 font-mono text-gray-900 bg-gray-100 px-3 py-1 rounded-lg inline-block">{{ $product->sku }}</p>
                         </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">بارکد</label>
+                            <p class="mt-1 text-gray-900">{{ $product->barcode ?? '-' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">واحد اندازه‌گیری</label>
+                            <p class="mt-1 text-gray-900">{{ $product->unit }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">دسته‌بندی</label>
+                            <p class="mt-1 text-gray-900">{{ $product->category->name ?? '-' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">تأمین‌کننده</label>
+                            <p class="mt-1 text-gray-900">{{ $product->supplier->name ?? '-' }}</p>
+                        </div>
+                    </div>
+                    @if($product->description)
+                        <div class="mt-4">
+                            <label class="block text-sm font-medium text-gray-600">توضیحات</label>
+                            <p class="mt-1 text-gray-900">{{ $product->description }}</p>
+                        </div>
+                    @endif
+                </div>
 
-                        <!-- توضیحات -->
-                        @if($product->description)
-                            <div class="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
-                                    توضیحات محصول
-                                </h3>
-                                <p class="text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">{{ $product->description }}</p>
-                            </div>
-                        @endif
-
-                        <!-- یادداشت‌ها -->
-                        @if($product->notes)
-                            <div class="bg-gradient-to-br from-yellow-50 to-yellow-100 dark:from-yellow-900/20 dark:to-yellow-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-yellow-800 dark:text-yellow-300 mb-3 flex items-center gap-2">
-                                    یادداشت‌ها
-                                </h3>
-                                <p class="text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">{{ $product->notes }}</p>
-                            </div>
-                        @endif
+                <!-- Inventory & Pricing Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">موجودی و قیمت‌گذاری</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="text-center p-4 bg-blue-50 rounded-lg">
+                            <p class="text-sm text-blue-600">قیمت فروش</p>
+                            <p class="text-2xl font-bold text-blue-700 mt-1">{{ number_format($product->price) }}</p>
+                            <p class="text-xs text-blue-500 mt-1">تومان</p>
+                        </div>
+                        <div class="text-center p-4 bg-green-50 rounded-lg">
+                            <p class="text-sm text-green-600">موجودی کل</p>
+                            <p class="text-2xl font-bold text-green-700 mt-1">{{ number_format($stats['total_stock']) }}</p>
+                            <p class="text-xs text-green-500 mt-1">{{ $product->unit }}</p>
+                        </div>
+                        <div class="text-center p-4 bg-purple-50 rounded-lg">
+                            <p class="text-sm text-purple-600">هزینه میانگین</p>
+                            <p class="text-2xl font-bold text-purple-700 mt-1">{{ number_format($stats['average_cost']) }}</p>
+                            <p class="text-xs text-purple-500 mt-1">تومان</p>
+                        </div>
+                        <div class="text-center p-4 bg-orange-50 rounded-lg">
+                            <p class="text-sm text-orange-600">درصد سود</p>
+                            <p class="text-2xl font-bold {{ $stats['profit_margin'] >= 0 ? 'text-orange-700' : 'text-red-700' }} mt-1">
+                                {{ number_format($stats['profit_margin'], 1) }}%
+                            </p>
+                        </div>
                     </div>
 
-                    <!-- سایدبار -->
-                    <div class="space-y-6">
-                        <!-- عملیات -->
-                        <div class="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 p-5 rounded-xl shadow-md">
-                            <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-4 flex items-center gap-2">
-                                عملیات
-                            </h3>
-                            <div class="space-y-3">
-                                <a href="{{ route('products.edit', $product->id) }}"
-                                   class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg block text-center transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2">
-                                    ویرایش محصول
-                                </a>
-                                <form action="{{ route('products.destroy', $product->id) }}" method="POST" class="inline">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit"
-                                            class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-lg transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
-                                            onclick="return confirm('آیا از حذف این محصول اطمینان دارید؟')">
-                                        حذف محصول
-                                    </button>
-                                </form>
-                            </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">حداقل موجودی</label>
+                            <p class="mt-1 text-gray-900">{{ number_format($product->min_stock) }} {{ $product->unit }}</p>
                         </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">حداکثر موجودی</label>
+                            <p class="mt-1 text-gray-900">{{ $product->max_stock ? number_format($product->max_stock) . ' ' . $product->unit : '-' }}</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-600">نقطه سفارش</label>
+                            <p class="mt-1 text-gray-900">{{ $product->reorder_point ? number_format($product->reorder_point) . ' ' . $product->unit : '-' }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
-                        <!-- آمار فروش -->
-                        @if($product->orderItems->count() > 0)
-                            <div class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-blue-800 dark:text-blue-300 mb-4 flex items-center gap-2">
-                                    آمار فروش
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div class="flex justify-between">
-                                        <span class="text-gray-700 dark:text-gray-300">تعداد فروش:</span>
-                                        <span class="font-bold text-blue-700 dark:text-blue-300">{{ $product->orderItems->sum('quantity') }}</span>
-                                    </div>
-                                    <div class="flex justify-between">
-                                        <span class="text-gray-700 dark:text-gray-300">تعداد سفارشات:</span>
-                                        <span class="font-bold text-blue-700 dark:text-blue-300">{{ $product->orderItems->count() }}</span>
-                                    </div>
-                                    <div class="flex justify-between">
-                                        <span class="text-gray-700 dark:text-gray-300">درآمد کل:</span>
-                                        <span class="font-bold text-green-600">
-                                        {{ number_format($product->orderItems->sum(fn($item) => $item->quantity * $item->price)) }} تومان
-                                    </span>
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
+            <!-- Sidebar -->
+            <div class="space-y-6">
+                <!-- Status Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">وضعیت</h3>
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">وضعیت محصول:</span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium
+                                {{ $product->status === 'active' ? 'bg-green-100 text-green-800' :
+                                   ($product->status === 'inactive' ? 'bg-gray-100 text-gray-800' : 'bg-red-100 text-red-800') }}">
+                                {{ $product->status === 'active' ? 'فعال' :
+                                   ($product->status === 'inactive' ? 'غیرفعال' : 'متوقف شده') }}
+                            </span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">وضعیت موجودی:</span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium
+                                {{ $stats['stock_status'] === 'in_stock' ? 'bg-green-100 text-green-800' :
+                                   ($stats['stock_status'] === 'low_stock' ? 'bg-orange-100 text-orange-800' :
+                                   ($stats['stock_status'] === 'out_of_stock' ? 'bg-red-100 text-red-800' : 'bg-blue-100 text-blue-800')) }}">
+                                {{ $stats['stock_status_text'] }}
+                            </span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm text-gray-600">ردیابی موجودی:</span>
+                            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium
+                                {{ $product->is_trackable ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800' }}">
+                                {{ $product->is_trackable ? 'فعال' : 'غیرفعال' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
 
-                        <!-- اطلاعات انبار -->
-                        @if($product->inventory)
-                            <div class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-green-800 dark:text-green-300 mb-4 flex items-center gap-2">
-                                    اطلاعات انبار
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div class="flex justify-between">
-                                        <span class="text-gray-700 dark:text-gray-300">مکان:</span>
-                                        <span class="font-medium text-green-700 dark:text-green-300">{{ $product->inventory->location }}</span>
-                                    </div>
-                                    @if($product->inventory->batch_number)
-                                        <div class="flex justify-between">
-                                            <span class="text-gray-700 dark:text-gray-300">شماره بچ:</span>
-                                            <span class="font-medium text-green-700 dark:text-green-300">{{ $product->inventory->batch_number }}</span>
-                                        </div>
-                                    @endif
-                                    @if($product->inventory->expiry_date)
-                                        <div class="flex justify-between">
-                                            <span class="text-gray-700 dark:text-gray-300">تاریخ انقضا:</span>
-                                            <span class="font-medium {{ $product->inventory->is_expired ? 'text-red-600' : 'text-green-700 dark:text-green-300' }}">
-                                            @jalali($product->inventory->expiry_date)
-                                        </span>
-                                        </div>
-                                    @endif
-                                </div>
-                                <a href="{{ route('inventory.edit', $product->inventory->id) }}"
-                                   class="w-full bg-blue-500 hover:bg-blue-600 text-white text-center font-bold py-3 px-4 rounded-lg block mt-4 transition-all shadow-md hover:shadow-lg">
-                                    مدیریت انبار
-                                </a>
-                            </div>
+                <!-- Image Card -->
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">تصویر محصول</h3>
+                    <div class="flex justify-center">
+                        @if($product->image)
+                            <img src="{{ Storage::url($product->image) }}"
+                                 alt="{{ $product->name }}"
+                                 class="w-48 h-48 rounded-lg object-cover shadow-md">
                         @else
-                            <div class="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 p-5 rounded-xl shadow-md">
-                                <h3 class="text-lg font-semibold text-orange-800 dark:text-orange-300 mb-4 flex items-center gap-2">
-                                    اطلاعات انبار
-                                </h3>
-                                <p class="text-sm text-orange-600 dark:text-orange-400 mb-4">این محصول در انبار ثبت نشده است.</p>
-                                <a href="{{ route('inventory.create') }}"
-                                   class="w-full bg-orange-500 hover:bg-orange-600 text-white text-center font-bold py-3 px-4 rounded-lg block transition-all shadow-md hover:shadow-lg">
-                                    افزودن به انبار
-                                </a>
+                            <div class="w-48 h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                                <svg class="w-16 h-16 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                </svg>
                             </div>
                         @endif
                     </div>
                 </div>
+
+                <!-- Quick Actions -->
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-lg font-semibold text-gray-800 mb-4">عملیات سریع</h3>
+                    <div class="space-y-3">
+                        <a href="{{ route('products.transactions', $product->id) }}"
+                           class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium py-2.5 px-4 rounded-lg transition-all flex items-center justify-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                            </svg>
+                            تاریخچه تراکنش‌ها
+                        </a>
+                        <a href="{{ route('products.batches', $product->id) }}"
+                           class="w-full bg-green-50 hover:bg-green-100 text-green-700 font-medium py-2.5 px-4 rounded-lg transition-all flex items-center justify-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+                            </svg>
+                            بچ‌های موجودی
+                        </a>
+                    </div>
+                </div>
             </div>
         </div>
+
+        <!-- Warehouse Stock -->
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h3 class="text-lg font-semibold text-gray-800 mb-4">موجودی در انبارها</h3>
+            @if($warehouseStock->count() > 0)
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200">
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">انبار</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">موجودی</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">آخرین بروزرسانی</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">وضعیت</th>
+                        </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                        @foreach($warehouseStock as $stock)
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {{ $stock['warehouse_name'] }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                        <span class="text-sm font-semibold {{ $stock['quantity'] <= 0 ? 'text-red-600' : 'text-gray-900' }}">
+                                            {{ number_format($stock['quantity']) }}
+                                        </span>
+                                    <span class="text-xs text-gray-500 mr-1">{{ $product->unit }}</span>
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
+                                    {{ $stock['last_updated'] ? \Morilog\Jalali\Jalalian::fromCarbon($stock['last_updated'])->format('Y/m/d H:i') : '-' }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                    @php
+                                        $status = $stock['quantity'] <= 0 ? 'out_of_stock' :
+                                                 ($stock['quantity'] <= $product->min_stock ? 'low_stock' : 'in_stock');
+                                        $statusColor = $status === 'out_of_stock' ? 'red' :
+                                                      ($status === 'low_stock' ? 'orange' : 'green');
+                                        $statusText = $status === 'out_of_stock' ? 'ناموجود' :
+                                                     ($status === 'low_stock' ? 'موجودی کم' : 'موجود');
+                                    @endphp
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $statusColor }}-100 text-{{ $statusColor }}-800">
+                                            {{ $statusText }}
+                                        </span>
+                                </td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="text-center py-8 text-gray-500">
+                    <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                    </svg>
+                    <p>هیچ موجودی در انبارها ثبت نشده است</p>
+                </div>
+            @endif
+        </div>
+
+        <!-- Recent Batches -->
+        @if($product->inventoryBatches->count() > 0)
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">آخرین بچ‌های موجودی</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200">
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">شماره بچ</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">انبار</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">تاریخ دریافت</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">تاریخ انقضا</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">موجودی باقی‌مانده</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">هزینه واحد</th>
+                        </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200">
+                        @foreach($product->inventoryBatches->take(5) as $batch)
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {{ $batch->batch_number }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
+                                    {{ $batch->warehouse->name ?? '-' }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
+                                    {{ \Morilog\Jalali\Jalalian::fromCarbon($batch->received_date)->format('Y/m/d') }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
+                                    {{ $batch->expiry_date ? \Morilog\Jalali\Jalalian::fromCarbon($batch->expiry_date)->format('Y/m/d') : '-' }}
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                        <span class="text-sm font-semibold {{ $batch->remaining_quantity <= 0 ? 'text-red-600' : 'text-gray-900' }}">
+                                            {{ number_format($batch->remaining_quantity) }}
+                                        </span>
+                                    <span class="text-xs text-gray-500 mr-1">{{ $product->unit }}</span>
+                                </td>
+                                <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
+                                    {{ number_format($batch->unit_cost) }} تومان
+                                </td>
+                            </tr>
+                        @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @if($product->inventoryBatches->count() > 5)
+                    <div class="mt-4 text-center">
+                        <a href="{{ route('products.batches', $product->id) }}"
+                           class="text-blue-600 hover:text-blue-800 font-medium text-sm">
+                            مشاهده همه بچ‌ها →
+                        </a>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        <!-- Notes -->
+        @if($product->notes)
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h3 class="text-lg font-semibold text-gray-800 mb-4">یادداشت‌ها</h3>
+                <p class="text-gray-700 leading-relaxed">{{ $product->notes }}</p>
+            </div>
+        @endif
     </div>
 @endsection

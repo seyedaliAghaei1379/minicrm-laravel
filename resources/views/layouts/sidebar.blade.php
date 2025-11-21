@@ -20,6 +20,40 @@
 
     <!-- Persian DatePicker CSS -->
     <link rel="stylesheet" href="{{ asset('css/persian-datepicker.min.css') }}">
+
+    <style>
+        /* استایل‌های سفارشی برای سایدبار و موبایل */
+        .sidebar-transition {
+            transition: all 0.3s ease;
+        }
+
+        .sidebar-overlay {
+            transition: opacity 0.3s ease;
+        }
+
+        @media (max-width: 1023px) {
+            #sidebar {
+                transform: translateX(100%);
+            }
+
+            #sidebar.mobile-open {
+                transform: translateX(0);
+            }
+
+            #main-content {
+                margin-right: 0 !important;
+            }
+        }
+
+        /* انیمیشن ورود Toast */
+        @keyframes toast-slide {
+            from { opacity: 0; transform: translateX(-30px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .animate-toast-slide {
+            animation: toast-slide 0.4s ease forwards;
+        }
+    </style>
 </head>
 <body class="font-sans antialiased bg-gradient-to-br from-zinc-100 to-gray-200">
 <div class="flex h-screen overflow-hidden">
@@ -29,7 +63,6 @@
     <!-- Mobile Overlay -->
     <div id="sidebar-overlay" class="sidebar-overlay no-print fixed inset-0 bg-black/30 z-30 hidden" onclick="closeSidebar()"></div>
 
-    <!-- Sidebar -->
     <!-- Sidebar -->
     <aside id="sidebar" class="sidebar-transition fixed right-0 top-0 z-40 h-screen w-64 bg-gradient-to-b from-blue-500 to-blue-600 shadow-lg overflow-y-auto">
         <!-- Logo -->
@@ -116,7 +149,7 @@
             @endif
 
             <!-- Products & Inventory -->
-            @if(Auth::user()->hasAnyPermission(['view products', 'view inventory', 'view suppliers', 'view categories']))
+            @if(Auth::user()->hasAnyPermission(['view products', 'view inventories', 'view suppliers', 'view categories']))
                 <div class="space-y-1">
                     <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">محصولات و انبار</p>
 
@@ -140,14 +173,14 @@
                         </a>
                     @endif
 
-                    @if(Auth::user()->hasPermission('view inventory'))
-                        <a href="{{ route('inventory.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventory.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
-                            </svg>
-                            <span>موجودی انبار</span>
-                        </a>
+                    @if(Auth::user()->hasPermission('view inventories'))
+{{--                        <a href="{{ route('inventories.index') }}" onclick="closeSidebarOnMobile()"--}}
+{{--                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventories.*') ? 'bg-blue-700' : '' }}">--}}
+{{--                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">--}}
+{{--                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>--}}
+{{--                            </svg>--}}
+{{--                            <span>موجودی انبار</span>--}}
+{{--                        </a>--}}
 
                         <a href="{{ route('warehouses.index') }}" onclick="closeSidebarOnMobile()"
                            class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('warehouses.*') ? 'bg-blue-700' : '' }}">
@@ -165,8 +198,8 @@
                             <span>تراکنش‌های انبار</span>
                         </a>
 
-                        <a href="{{ route('inventory-batches.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventory-batches.*') ? 'bg-blue-700' : '' }}">
+                        <a href="{{ route('inventories-batches.index') }}" onclick="closeSidebarOnMobile()"
+                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventories-batches.*') ? 'bg-blue-700' : '' }}">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
                             </svg>
@@ -432,18 +465,6 @@
     showToast("{{ implode('، ', $errors->all()) }}", 'error');
     @endif
 </script>
-
-<style>
-    /* انیمیشن ورود Toast */
-    @keyframes toast-slide {
-        from { opacity: 0; transform: translateX(-30px); }
-        to { opacity: 1; transform: translateX(0); }
-    }
-    .animate-toast-slide {
-        animation: toast-slide 0.4s ease forwards;
-    }
-</style>
-
 
 @stack('scripts')
 </body>

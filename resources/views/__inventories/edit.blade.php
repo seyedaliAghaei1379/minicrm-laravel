@@ -8,7 +8,7 @@
             <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200">
                 ویرایش موجودی: {{ $inventory->product->name }}
             </h2>
-            <a href="{{ route('inventory.index') }}"
+            <a href="{{ route('inventories.index') }}"
                class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                 بازگشت
             </a>
@@ -43,7 +43,7 @@
                 </div>
 
                 <!-- فرم ویرایش -->
-                <form action="{{ route('inventory.update', $inventory->id) }}" method="POST">
+                <form action="{{ route('inventories.update', $inventory->id) }}" method="POST">
                     @csrf
                     @method('PUT')
 
@@ -161,7 +161,7 @@
 
                     <!-- دکمه‌های اقدام -->
                     <div class="mt-8 flex justify-end gap-3">
-                        <a href="{{ route('inventory.index') }}"
+                        <a href="{{ route('inventories.index') }}"
                            class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2.5 px-6 rounded-lg transition-all shadow-md hover:shadow-lg">
                             انصراف
                         </a>
@@ -179,7 +179,7 @@
                     </h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <!-- افزایش موجودی -->
-                        <form action="{{ route('inventory.increase', $inventory->id) }}" method="POST" class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-5 rounded-xl shadow-md">
+                        <form action="{{ route('inventories.increase', $inventory->id) }}" method="POST" class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-5 rounded-xl shadow-md">
                             @csrf
                             <h4 class="font-semibold text-green-800 dark:text-green-300 mb-3 flex items-center gap-2">
                                 افزایش موجودی
@@ -196,7 +196,7 @@
                         </form>
 
                         <!-- کاهش موجودی -->
-                        <form action="{{ route('inventory.decrease', $inventory->id) }}" method="POST" class="bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 p-5 rounded-xl shadow-md">
+                        <form action="{{ route('inventories.decrease', $inventory->id) }}" method="POST" class="bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 p-5 rounded-xl shadow-md">
                             @csrf
                             <h4 class="font-semibold text-red-800 dark:text-red-300 mb-3 flex items-center gap-2">
                                 کاهش موجودی

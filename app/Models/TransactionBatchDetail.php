@@ -11,11 +11,11 @@ class TransactionBatchDetail extends Model
 
     protected $fillable = [
         'transaction_id',
+        'batch_id',          // ✅ اضافه شد
         'order_item_id',
-        'batch_id',
-        'quantity_used',
+        'quantity_used',     // ✅ فاصله حذف شد
         'unit_cost',
-        'total_cost',
+//        'total_cost',
     ];
 
     protected $casts = [
@@ -26,48 +26,40 @@ class TransactionBatchDetail extends Model
 
     public $timestamps = true;
 
-    // ==========================================
     // Relations
-    // ==========================================
-
     public function transaction()
     {
-        return $this->belongsTo(WarehouseTransaction::class, 'transaction_id');
+        return $this->belongsTo(WarehouseTransaction::class);
     }
+//    public function transaction()
+//    {
+//        return $this->belongsTo(WarehouseTransaction::class, 'transaction_id');
+//    }
 
     public function orderItem()
     {
         return $this->belongsTo(OrderItem::class, 'order_item_id');
     }
 
+//    public function batch()
+//    {
+//        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+//    }
     public function batch()
     {
-        return $this->belongsTo(InventoryBatch::class, 'batch_id');
+        return $this->belongsTo(InventoryBatch::class);
     }
-
-    // ==========================================
     // Accessors
-    // ==========================================
-
-    /**
-     * نام محصول
-     */
     public function getProductNameAttribute(): string
     {
         return $this->batch->product->name ?? 'نامشخص';
     }
 
-    /**
-     * شماره بچ
-     */
     public function getBatchNumberAttribute(): string
     {
         return $this->batch->batch_number ?? 'نامشخص';
     }
 
-    /**
-     * تاریخ دریافت بچ
-     */
     public function getBatchReceivedDateAttribute(): ?string
     {
         return $this->batch->received_date?->format('Y-m-d');

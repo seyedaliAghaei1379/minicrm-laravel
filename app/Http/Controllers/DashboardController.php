@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Customer;
 use App\Models\Order;
-use App\Models\CurrentInventory;
+use App\Models\Customer;
 use App\Models\Product;
+use App\Models\InventoryBatch;
 use App\Models\WarehouseTransaction;
+use App\Models\Expense;
+use App\Models\ProformaInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -15,116 +17,271 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        $today = Carbon::today();
+        $user = auth()->user();
 
-        // ========== آمار اصلی ==========
+        // داده‌های پایه برای داشبورد
+        $data = [
+            'todaySales' => 0,
+            'todayOrders' => 0,
+            'totalCustomers' => 0,
+            'lowStockProducts' => 0,
+            'salesChartData' => [],
+            'salesChartLabels' => [],
+            'ordersStatusData' => [],
+            'ordersStatusLabels' => [],
+            'recentOrders' => collect(),
+            'lowStockItems' => collect(),
+        ];
 
-        // فروش امروز (از سفارشات پرداخت شده)
-        $todaySales = Order::whereDate('ordered_at', $today)
-            ->where('payment_status', 'paid')
-            ->sum('final_price');
+        // ==========================================
+        // 🔐 بررسی دسترسی‌ها و محاسبه آمار
+        // ==========================================
 
-        // سفارشات امروز
-        $todayOrders = Order::whereDate('ordered_at', $today)->count();
-
-        // سود خالص امروز
-        $todayProfit = Order::whereDate('ordered_at', $today)
-            ->where('payment_status', 'paid')
-            ->sum('gross_profit');
-
-        // تعداد کل مشتریان فعال
-        $totalCustomers = Customer::where('is_active', true)->count();
-
-        // محصولات کم موجود (موجودی کمتر از حداقل هشدار)
-        $lowStockProducts = Product::whereHas('currentInventory', function ($query) {
-            $query->whereRaw('physical_quantity <= products.min_stock_alert');
-        })->count();
-
-        // سفارشات پرداخت نشده
-        $unpaidOrders = Order::where('payment_status', 'unpaid')->count();
-
-        // ========== آخرین سفارشات (5 تا) ==========
-        $recentOrders = Order::with(['customer', 'warehouse'])
-            ->latest('ordered_at')
-            ->take(5)
-            ->get();
-
-        // ========== محصولات کم موجود (5 تا) ==========
-        $lowStockItems = CurrentInventory::with('product')
-            ->join('products', 'current_inventory.product_id', '=', 'products.id')
-            ->whereRaw('current_inventory.physical_quantity <= products.min_stock_alert')
-            ->orderBy('current_inventory.physical_quantity', 'asc')
-            ->select('current_inventory.*')
-            ->take(5)
-            ->get();
-
-        // ========== نمودار فروش (7 روز اخیر) ==========
-        $salesChartData = [];
-        $salesChartLabels = [];
-
-        for ($i = 6; $i >= 0; $i--) {
-            $date = Carbon::today()->subDays($i);
-            $sales = Order::whereDate('ordered_at', $date)
-                ->where('payment_status', 'paid')
+        // فروش امروز - فقط برای کاربران با دسترسی مالی
+        if ($user->hasPermission('view dashboard') || $user->hasPermission('view reports')) {
+            $data['todaySales'] = Order::whereDate('created_at', today())
+                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
                 ->sum('final_price');
 
-            $salesChartData[] = (float) $sales;
-            $salesChartLabels[] = $date->locale('fa')->isoFormat('dddd');
+            $data['todayOrders'] = Order::whereDate('created_at', today())->count();
         }
 
-        // ========== نمودار وضعیت سفارشات ==========
-        $ordersStatusData = [
-            Order::where('status', 'pending')->count(),
-            Order::where('status', 'confirmed')->count(),
-            Order::where('status', 'processing')->count(),
-            Order::where('status', 'shipped')->count(),
-            Order::where('status', 'delivered')->count(),
-            Order::where('status', 'cancelled')->count(),
-        ];
+        // مشتریان - فقط برای کاربران با دسترسی CRM
+        if ($user->hasPermission('view customers')) {
+            $data['totalCustomers'] = Customer::where('status', 'active')->count();
+        }
 
-        $ordersStatusLabels = [
-            'در انتظار',
-            'تایید شده',
-            'در حال پردازش',
-            'ارسال شده',
-            'تحویل شده',
-            'لغو شده'
-        ];
+        // موجودی کم - فقط برای کاربران با دسترسی انبار
+        if ($user->hasPermission('view inventories')) {
+            $data['lowStockProducts'] = Product::whereHas('currentInventory', function($query) {
+                $query->whereRaw('physical_quantity <= min_stock');
+            })->count();
+        }
 
-        // ========== آمار تراکنش‌های انبار امروز ==========
-        $todayTransactions = WarehouseTransaction::whereDate('transaction_date', $today)->count();
-
-        // ========== محصولات پرفروش (5 تا) ==========
-        $topProducts = DB::table('order_items')
-            ->join('orders', 'order_items.order_id', '=', 'orders.id')
-            ->join('products', 'order_items.product_id', '=', 'products.id')
-            ->where('orders.status', '!=', 'cancelled')
-            ->whereDate('orders.ordered_at', '>=', $today->copy()->subDays(30))
-            ->select(
-                'products.name',
-                DB::raw('SUM(order_items.quantity) as total_sold'),
-                DB::raw('SUM(order_items.total_price) as total_revenue')
+        // ==========================================
+        // 📊 نمودار فروش 7 روز اخیر
+        // ==========================================
+        if ($user->hasPermission('view dashboard') || $user->hasPermission('view reports')) {
+            $salesData = Order::select(
+                DB::raw('DATE(created_at) as date'),
+                DB::raw('SUM(final_price) as total')
             )
-            ->groupBy('products.id', 'products.name')
-            ->orderByDesc('total_sold')
-            ->limit(5)
-            ->get();
+                ->where('created_at', '>=', now()->subDays(7))
+                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
+                ->groupBy('date')
+                ->orderBy('date')
+                ->get();
 
-        return view('dashboard', compact(
-            'todaySales',
-            'todayOrders',
-            'todayProfit',
-            'totalCustomers',
-            'lowStockProducts',
-            'unpaidOrders',
-            'recentOrders',
-            'lowStockItems',
-            'salesChartData',
-            'salesChartLabels',
-            'ordersStatusData',
-            'ordersStatusLabels',
-            'todayTransactions',
-            'topProducts'
-        ));
+            $data['salesChartData'] = $salesData->pluck('total')->toArray();
+            $data['salesChartLabels'] = $salesData->pluck('date')->map(function($date) {
+                return verta($date)->format('m/d');
+            })->toArray();
+        }
+
+        // ==========================================
+        // 📈 نمودار وضعیت سفارشات
+        // ==========================================
+        if ($user->hasPermission('view orders')) {
+            $ordersStatus = Order::select('status', DB::raw('COUNT(*) as count'))
+                ->groupBy('status')
+                ->get();
+
+            $data['ordersStatusData'] = $ordersStatus->pluck('count')->toArray();
+            $data['ordersStatusLabels'] = $ordersStatus->pluck('status')->map(function($status) {
+                return __("orders.status.{$status}");
+            })->toArray();
+        }
+
+        // ==========================================
+        // 📋 آخرین سفارشات
+        // ==========================================
+        if ($user->hasPermission('view orders')) {
+            $data['recentOrders'] = Order::with('customer')
+                ->latest()
+                ->take(5)
+                ->get();
+        }
+
+        // ==========================================
+        // ⚠️ محصولات کم موجود
+        // ==========================================
+        if ($user->hasPermission('view inventories')) {
+            $data['lowStockItems'] = Product::with(['currentInventory'])
+                ->whereHas('currentInventory', function($query) {
+                    $query->whereRaw('physical_quantity <= min_stock');
+                })
+                ->take(5)
+                ->get()
+                ->map(function($product) {
+                    return (object)[
+                        'product' => $product,
+                        'physical_quantity' => $product->currentInventory->quantity ?? 0,
+                        'min_stock_alert' => $product->min_stock
+                    ];
+                });
+        }
+
+        // ==========================================
+        // 🔄 فعالیت‌های اخیر (بر اساس دسترسی کاربر)
+        // ==========================================
+        $recentActivities = collect();
+
+        // فعالیت‌های سفارشات
+        if ($user->hasPermission('view orders')) {
+            $orderActivities = Order::with('customer')
+                ->latest()
+                ->take(3)
+                ->get()
+                ->map(function($order) {
+                    return [
+                        'type' => 'order',
+                        'title' => 'سفارش جدید',
+                        'description' => "سفارش شماره {$order->order_number} از {$order->customer->name}",
+                        'time' => $order->created_at,
+                        'color' => 'blue'
+                    ];
+                });
+            $recentActivities = $recentActivities->merge($orderActivities);
+        }
+
+        // فعالیت‌های موجودی
+        if ($user->hasPermission('view inventories')) {
+            $inventoryActivities = WarehouseTransaction::with(['product', 'warehouse'])
+                ->latest()
+                ->take(3)
+                ->get()
+                ->map(function($transaction) {
+                    $typeText = $transaction->type == 'in' ? 'ورود' : 'خروج';
+                    return [
+                        'type' => 'inventories',
+                        'title' => 'تراکنش انبار',
+                        'description' => "{$typeText} {$transaction->quantity} عدد {$transaction->product->name}",
+                        'time' => $transaction->created_at,
+                        'color' => 'green'
+                    ];
+                });
+            $recentActivities = $recentActivities->merge($inventoryActivities);
+        }
+
+        // فعالیت‌های مالی
+        if ($user->hasPermission('view expenses')) {
+            $expenseActivities = Expense::latest()
+                ->take(3)
+                ->get()
+                ->map(function($expense) {
+                    return [
+                        'type' => 'expense',
+                        'title' => 'هزینه جدید',
+                        'description' => "{$expense->title} - " . number_format($expense->amount) . " تومان",
+                        'time' => $expense->created_at,
+                        'color' => 'orange'
+                    ];
+                });
+            $recentActivities = $recentActivities->merge($expenseActivities);
+        }
+
+        $data['recentActivities'] = $recentActivities->sortByDesc('time')->take(5);
+
+        return view('dashboard', $data);
+    }
+
+    /**
+     * دریافت داده‌های real-time برای آپدیت داشبورد
+     */
+    public function getDashboardData()
+    {
+        $user = auth()->user();
+        $data = [];
+
+        if ($user->hasPermission('view dashboard')) {
+            // آمار real-time
+            $data['todaySales'] = number_format(Order::whereDate('created_at', today())
+                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
+                ->sum('final_price'));
+
+            $data['todayOrders'] = Order::whereDate('created_at', today())->count();
+
+            $data['totalCustomers'] = Customer::where('status', 'active')->count();
+
+            $data['lowStockProducts'] = Product::whereHas('currentInventory', function($query) {
+                $query->whereRaw('physical_quantity <= min_stock');
+            })->count();
+        }
+
+        return response()->json($data);
+    }
+
+    /**
+     * اعلان‌های کاربر
+     */
+    public function notifications()
+    {
+        $user = auth()->user();
+        $notifications = collect();
+
+        // اعلان‌های موجودی کم
+        if ($user->hasPermission('view inventories')) {
+            $lowStockCount = Product::whereHas('currentInventory', function($query) {
+                $query->whereRaw('physical_quantity <= min_stock');
+            })->count();
+
+            if ($lowStockCount > 0) {
+                $notifications->push([
+                    'type' => 'warning',
+                    'title' => 'موجودی کم',
+                    'message' => "{$lowStockCount} محصول موجودی کمی دارد",
+                    'url' => route('inventories.index'),
+                    'time' => now()
+                ]);
+            }
+        }
+
+        // اعلان‌های سفارشات در انتظار
+        if ($user->hasPermission('view orders')) {
+            $pendingOrders = Order::where('status', 'pending')->count();
+            if ($pendingOrders > 0) {
+                $notifications->push([
+                    'type' => 'info',
+                    'title' => 'سفارشات در انتظار',
+                    'message' => "{$pendingOrders} سفارش در انتظار پردازش",
+                    'url' => route('orders.index', ['status' => 'pending']),
+                    'time' => now()
+                ]);
+            }
+        }
+
+        // اعلان‌های پیش‌فاکتورهای ارسال شده
+        if ($user->hasPermission('view proformas')) {
+            $sentProformas = ProformaInvoice::where('status', 'sent')->count();
+            if ($sentProformas > 0) {
+                $notifications->push([
+                    'type' => 'info',
+                    'title' => 'پیش‌فاکتورهای ارسال شده',
+                    'message' => "{$sentProformas} پیش‌فاکتور در انتظار پاسخ",
+                    'url' => route('proforma-invoices.index', ['status' => 'sent']),
+                    'time' => now()
+                ]);
+            }
+        }
+
+        return response()->json($notifications);
+    }
+
+    /**
+     * علامت‌گذاری اعلان به عنوان خوانده شده
+     */
+    public function markAsRead($id)
+    {
+        // در اینجا می‌توانید منطق علامت‌گذاری اعلان را پیاده‌سازی کنید
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * علامت‌گذاری همه اعلان‌ها به عنوان خوانده شده
+     */
+    public function markAllAsRead()
+    {
+        // در اینجا می‌توانید منطق علامت‌گذاری همه اعلان‌ها را پیاده‌سازی کنید
+        return response()->json(['success' => true]);
     }
 }

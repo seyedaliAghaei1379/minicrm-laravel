@@ -77,11 +77,11 @@
             <!-- موجودی کم -->
             <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-all duration-200">
                 <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-orange-100 text-sm mb-1">موجودی کم</p>
-                        <h3 class="text-3xl font-bold">{{ $lowStockProducts }}</h3>
-                        <p class="text-orange-100 text-xs mt-1">محصول</p>
-                    </div>
+{{--                    <div>--}}
+{{--                        <p class="text-orange-100 text-sm mb-1">موجودی کم</p>--}}
+{{--                        <h3 class="text-3xl font-bold">{{ $lowStockProducts }}</h3>--}}
+{{--                        <p class="text-orange-100 text-xs mt-1">محصول</p>--}}
+{{--                    </div>--}}
                     <div class="bg-white/20 p-4 rounded-lg">
                         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
@@ -99,11 +99,11 @@
             <!-- اتمام موجودی -->
             <div class="bg-gradient-to-br from-red-500 to-red-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-all duration-200">
                 <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-red-100 text-sm mb-1">اتمام موجودی</p>
-                        <h3 class="text-3xl font-bold">{{ $outOfStockProducts }}</h3>
-                        <p class="text-red-100 text-xs mt-1">محصول</p>
-                    </div>
+{{--                    <div>--}}
+{{--                        <p class="text-red-100 text-sm mb-1">اتمام موجودی</p>--}}
+{{--                        <h3 class="text-3xl font-bold">{{ $outOfStockProducts }}</h3>--}}
+{{--                        <p class="text-red-100 text-xs mt-1">محصول</p>--}}
+{{--                    </div>--}}
                     <div class="bg-white/20 p-4 rounded-lg">
                         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -135,9 +135,9 @@
                         <select name="category"
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">همه دسته‌بندی‌ها</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat }}" {{ request('category') == $cat ? 'selected' : '' }}>
-                                    {{ $cat }}
+                            @foreach($categories as $category)
+                                <option value="{{ $category->id }}" {{ request('category') == $category->id ? 'selected' : '' }}>
+                                    {{ $category->name }}
                                 </option>
                             @endforeach
                         </select>
@@ -147,21 +147,20 @@
                         <select name="supplier"
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">همه تأمین‌کنندگان</option>
-                            @foreach($suppliers as $sup)
-                                <option value="{{ $sup->id }}" {{ request('supplier') == $sup->id ? 'selected' : '' }}>
-                                    {{ $sup->name }}
+                            @foreach($suppliers as $supplier)
+                                <option value="{{ $supplier->id }}" {{ request('supplier') == $supplier->id ? 'selected' : '' }}>
+                                    {{ $supplier->name }}
                                 </option>
                             @endforeach
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">وضعیت موجودی</label>
-                        <select name="stock_status"
+                        <label class="block text-sm font-medium text-gray-700 mb-1">وضعیت</label>
+                        <select name="status"
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">همه وضعیت‌ها</option>
-                            <option value="low" {{ request('stock_status') == 'low' ? 'selected' : '' }}>موجودی کم</option>
-                            <option value="out" {{ request('stock_status') == 'out' ? 'selected' : '' }}>اتمام موجودی</option>
-                            <option value="inactive" {{ request('stock_status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
+                            <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>فعال</option>
+                            <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
                         </select>
                     </div>
                 </div>
@@ -206,7 +205,7 @@
                     </thead>
                     <tbody class="divide-y divide-gray-200">
                     @forelse($products as $product)
-                        <tr class="hover:bg-gray-50 transition-colors {{ !$product->is_active ? 'opacity-60' : '' }}">
+                        <tr class="hover:bg-gray-50 transition-colors {{ $product->status !== 'active' ? 'opacity-60' : '' }}">
                             <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ $product->id }}</td>
                             <td class="px-4 py-4">
                                 <div class="flex items-center">
@@ -226,35 +225,51 @@
                                     <div class="mr-4">
                                         <div class="text-sm font-medium text-gray-900">{{ $product->name }}</div>
                                         @if($product->category)
-                                            <div class="text-xs text-gray-500">{{ $product->category }}</div>
+                                            <div class="text-xs text-gray-500">{{ $product->category->name }}</div>
                                         @endif
                                     </div>
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <span class="font-mono text-sm text-gray-600 bg-gray-100 px-2 py-1 rounded">{{ $product->sku }}</span>
+                                @if($product->barcode)
+                                    <div class="text-xs text-gray-500 mt-1">{{ $product->barcode }}</div>
+                                @endif
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="text-sm font-semibold text-gray-900">{{ number_format($product->price) }} تومان</div>
+                                @if($product->average_cost > 0)
+                                    <div class="text-xs text-gray-500 mt-1">
+                                        هزینه: {{ number_format($product->average_cost) }} تومان
+                                    </div>
+                                    <div class="text-xs {{ $product->profit_margin >= 0 ? 'text-green-600' : 'text-red-600' }}">
+                                        سود: {{ number_format($product->profit_margin, 1) }}%
+                                    </div>
+                                @endif
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="flex flex-col">
-                                    <span class="text-sm font-medium {{ $product->stock_quantity <= 0 ? 'text-red-600' : 'text-gray-900' }}">
-                                        {{ number_format($product->stock_quantity) }}
+                                    <span class="text-sm font-medium {{ $product->total_stock <= 0 ? 'text-red-600' : ($product->total_stock <= $product->min_stock ? 'text-orange-600' : 'text-gray-900') }}">
+                                        {{ number_format($product->total_stock) }}
                                     </span>
                                     <span class="text-xs text-gray-500">{{ $product->unit }}</span>
+                                    @if($product->min_stock > 0)
+                                        <div class="text-xs text-gray-400">حداقل: {{ number_format($product->min_stock) }}</div>
+                                    @endif
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="flex flex-col gap-1">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $product->stock_status_color }}-100 text-{{ $product->stock_status_color }}-800">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                        {{ $product->stock_status === 'out_of_stock' ? 'bg-red-100 text-red-800' :
+                                           ($product->stock_status === 'low_stock' ? 'bg-orange-100 text-orange-800' :
+                                           ($product->stock_status === 'over_stock' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800')) }}">
                                         {{ $product->stock_status_text }}
                                     </span>
-                                    @if(!$product->is_active)
-                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                            غیرفعال
-                                        </span>
-                                    @endif
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                        {{ $product->status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
+                                        {{ $product->status === 'active' ? 'فعال' : 'غیرفعال' }}
+                                    </span>
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">

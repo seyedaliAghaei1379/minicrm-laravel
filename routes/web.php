@@ -3,7 +3,6 @@
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
-use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
@@ -28,6 +27,11 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+// داده‌های real-time داشبورد
+Route::get('/dashboard/data', [DashboardController::class, 'getDashboardData'])
+    ->middleware(['auth'])
+    ->name('dashboard.data');
+
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
@@ -49,20 +53,34 @@ Route::middleware(['auth'])->group(function () {
     // -------------------------------------
     // 👥 مشتریان (Customers)
     // -------------------------------------
-    Route::resource('customers', CustomerController::class);
+
     Route::prefix('customers')->name('customers.')->group(function () {
-        Route::post('{customer}/toggle-status', [CustomerController::class, 'toggleStatus'])
-            ->name('toggle-status');
-        Route::get('{customer}/orders', [CustomerController::class, 'orders'])
-            ->name('orders');
-        Route::get('{customer}/statement', [CustomerController::class, 'statement'])
-            ->name('statement');
+        // Single Customer Operations
+        Route::post('{customer}/toggle-status', [CustomerController::class, 'toggleStatus'])->name('toggle-status');
+        Route::get('{customer}/orders', [CustomerController::class, 'orders'])->name('orders');
+        Route::get('{customer}/statement', [CustomerController::class, 'statement'])->name('statement');
+
+        // AJAX Operations
+        Route::post('{customer}/update-status', [CustomerController::class, 'updateStatus'])->name('update-status');
+        Route::post('{customer}/add-credit', [CustomerController::class, 'addCredit'])->name('add-credit');
+        Route::get('search', [CustomerController::class, 'search'])->name('search');
+
+        // Bulk Operations
+        Route::post('bulk-update', [CustomerController::class, 'bulkUpdate'])->name('bulk-update');
+        Route::post('bulk-add-credit', [CustomerController::class, 'bulkAddCredit'])->name('bulk-add-credit');
+        Route::post('bulk-delete', [CustomerController::class, 'bulkDelete'])->name('bulk-delete');
+        Route::get('bulk-export', [CustomerController::class, 'bulkExport'])->name('bulk-export');
+
+        // Import/Export
+        Route::get('export', [CustomerController::class, 'exportCustomers'])->name('export');
+        Route::get('download-sample', [CustomerController::class, 'downloadSampleForExport'])->name('sample');
+        Route::post('import', [CustomerController::class, 'importCustomersAjax'])->name('import');
     });
+    Route::resource('customers', CustomerController::class);
 
     // -------------------------------------
     // 📦 سفارشات (Orders)
     // -------------------------------------
-    Route::resource('orders', OrderController::class);
     Route::prefix('orders')->name('orders.')->group(function () {
         Route::post('{order}/update-status', [OrderController::class, 'updateStatus'])
             ->name('update-status');
@@ -91,101 +109,89 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{order}/add-payment', [OrderController::class, 'addPayment'])
             ->name('add-payment');
     });
+    Route::resource('orders', OrderController::class);
 
     // -------------------------------------
     // 🏪 تامین‌کنندگان (Suppliers)
     // -------------------------------------
-    Route::resource('suppliers', SupplierController::class);
     Route::prefix('suppliers')->name('suppliers.')->group(function () {
         Route::post('{supplier}/toggle-status', [SupplierController::class, 'toggleStatus'])
             ->name('toggle-status');
         Route::get('{supplier}/purchases', [SupplierController::class, 'purchases'])
             ->name('purchases');
     });
+    Route::resource('suppliers', SupplierController::class);
 
     // -------------------------------------
     // 📦 محصولات (Products)
     // -------------------------------------
     Route::resource('products', ProductController::class);
-    Route::prefix('products')->group(function () {
-        Route::get('low-stock', [ProductController::class, 'lowStock']);
-        Route::get('{id}/transactions', [ProductController::class, 'transactions']);
-        Route::get('{id}/batches', [ProductController::class, 'batches']);
-        Route::post('{id}/calculate-cost', [ProductController::class, 'calculateCost']);
-        Route::post('{id}/check-availability', [ProductController::class, 'checkAvailability']);
-        Route::post('{id}/restore', [ProductController::class, 'restore']);
+    Route::prefix('products')->name('products.')->group(function () {
+        Route::get('low-stock', [ProductController::class, 'lowStock'])->name('low-stock');
+        Route::get('trashed', [ProductController::class, 'trashed'])->name('trashed');
+        Route::get('{id}/transactions', [ProductController::class, 'transactions'])->name('transactions');
+        Route::get('{id}/batches', [ProductController::class, 'batches'])->name('batches');
+        Route::post('{id}/restore', [ProductController::class, 'restore'])->name('restore');
+        Route::delete('{id}/force-delete', [ProductController::class, 'forceDelete'])->name('force-delete');
+        Route::post('{id}/calculate-cost', [ProductController::class, 'calculateCost'])->name('calculate-cost');
+        Route::post('{id}/check-availability', [ProductController::class, 'checkAvailability'])->name('check-availability');
     });
-
-    Route::resource('categories', ProductCategoryController::class);
-    Route::post('categories/{category}/toggle-status', [ProductCategoryController::class, 'toggleStatus'])
-        ->name('categories.toggle-status');
-    Route::get('api/categories/tree', [ProductCategoryController::class, 'tree'])
-        ->name('categories.tree');
-//    Route::prefix('products')->name('products.')->group(function () {
-//        Route::post('{product}/toggle-status', [ProductController::class, 'toggleStatus'])
-//            ->name('toggle-status');
-//        Route::post('{product}/update-stock', [ProductController::class, 'updateStock'])
-//            ->name('update-stock');
-//
-//        // 🆕 اطلاعات تکمیلی از Controller
-//        Route::get('{product}/inventory', [ProductController::class, 'inventory'])
-//            ->name('inventory');
-//        Route::get('{product}/transactions', [ProductController::class, 'transactions'])
-//            ->name('transactions');
-//        Route::get('{product}/batches', [ProductController::class, 'batches'])
-//            ->name('batches');
-//        Route::get('{product}/history', [ProductController::class, 'history'])
-//            ->name('history');
-//
-//        Route::post('{product}/duplicate', [ProductController::class, 'duplicate'])
-//            ->name('duplicate');
-//    });
 
     // -------------------------------------
     // 📂 دسته‌بندی‌ها (Categories)
     // -------------------------------------
-    Route::resource('categories', CategoryController::class);
+    Route::resource('categories', ProductCategoryController::class);
     Route::prefix('categories')->name('categories.')->group(function () {
-        Route::post('{category}/toggle-status', [CategoryController::class, 'toggleStatus'])
+        Route::post('{category}/toggle-status', [ProductCategoryController::class, 'toggleStatus'])
             ->name('toggle-status');
-        Route::get('{category}/products', [CategoryController::class, 'products'])
+        Route::get('{category}/products', [ProductCategoryController::class, 'products'])
             ->name('products');
     });
 
     // -------------------------------------
     // 🏢 انبارها (Warehouses)
     // -------------------------------------
-    Route::resource('warehouses', WarehouseController::class);
+    // مسیرهای انبار
     Route::prefix('warehouses')->name('warehouses.')->group(function () {
-        Route::post('{warehouse}/toggle-status', [WarehouseController::class, 'toggleStatus'])
-            ->name('toggle-status');
+        Route::get('/', [WarehouseController::class, 'index'])->name('index');
+        Route::get('/create', [WarehouseController::class, 'create'])->name('create');
+        Route::post('/', [WarehouseController::class, 'store'])->name('store');
+        Route::get('/{warehouse}', [WarehouseController::class, 'show'])->name('show');
+        Route::get('/{warehouse}/edit', [WarehouseController::class, 'edit'])->name('edit');
+        Route::put('/{warehouse}', [WarehouseController::class, 'update'])->name('update');
+        Route::delete('/{warehouse}', [WarehouseController::class, 'destroy'])->name('destroy');
 
-        // 🆕 اطلاعات انبار
-        Route::get('{warehouse}/inventory', [WarehouseController::class, 'inventory'])
-            ->name('inventory');
-        Route::get('{warehouse}/transactions', [WarehouseController::class, 'transactions'])
-            ->name('transactions');
+        // موجودی و گزارشات
+        Route::get('/{warehouse}/inventory', [WarehouseController::class, 'inventory'])->name('inventory');
+        Route::get('/{warehouse}/inventory-report', [WarehouseController::class, 'inventoryReport'])->name('inventory-report');
+        Route::get('/{warehouse}/batches', [WarehouseController::class, 'batches'])->name('batches');
+        Route::get('/{warehouse}/expiring-batches', [WarehouseController::class, 'expiringBatches'])->name('expiring-batches');
+        Route::get('/{warehouse}/transactions', [WarehouseController::class, 'transactions'])->name('transactions');
+        Route::get('/{warehouse}/statistics', [WarehouseController::class, 'statistics'])->name('statistics');
 
-        // 🆕 عملیات انبار (از InventoryService)
-        Route::post('{warehouse}/receive', [WarehouseController::class, 'receive'])
-            ->name('receive');
-        Route::post('{warehouse}/issue', [WarehouseController::class, 'issue'])
-            ->name('issue');
-        Route::post('{warehouse}/transfer', [WarehouseController::class, 'transfer'])
-            ->name('transfer');
-        Route::post('{warehouse}/adjust', [WarehouseController::class, 'adjust'])
-            ->name('adjust');
+        // عملیات موجودی
+        Route::get('/{warehouse}/receive', [WarehouseController::class, 'receiveForm'])->name('receive-form');
+        Route::post('/{warehouse}/receive', [WarehouseController::class, 'receive'])->name('receive');
+        Route::get('/{warehouse}/issue', [WarehouseController::class, 'issueForm'])->name('issue-form');
+        Route::post('/{warehouse}/issue', [WarehouseController::class, 'issue'])->name('issue');
+        Route::get('/{warehouse}/transfer', [WarehouseController::class, 'transferForm'])->name('transfer-form');
+        Route::post('/{warehouse}/transfer', [WarehouseController::class, 'transfer'])->name('transfer');
+        Route::get('/{warehouse}/adjust', [WarehouseController::class, 'adjustForm'])->name('adjust-form');
+        Route::post('/{warehouse}/adjust', [WarehouseController::class, 'adjust'])->name('adjust');
+
+        // تغییر وضعیت
+        Route::post('/{warehouse}/toggle-status', [WarehouseController::class, 'toggleStatus'])->name('toggle-status');
     });
+
 
     // -------------------------------------
     // 📊 موجودی و بچ‌ها (Inventory & Batches)
     // -------------------------------------
-    Route::resource('inventory', InventoryController::class)->only(['index', 'show']);
+//    Route::resource('inventories', InventoryController::class)->only(['index', 'show']);
 
     // مدیریت بچ‌ها
-    Route::resource('inventory-batches', InventoryBatchController::class)
-        ->except(['create', 'edit']);
-    Route::prefix('inventory-batches')->name('inventory-batches.')->group(function () {
+
+    Route::prefix('inventories-batches')->name('inventories-batches.')->group(function () {
         Route::get('{batch}/details', [InventoryBatchController::class, 'details'])
             ->name('details');
         Route::post('{batch}/adjust', [InventoryBatchController::class, 'adjust'])
@@ -195,77 +201,57 @@ Route::middleware(['auth'])->group(function () {
         Route::get('low-stock', [InventoryBatchController::class, 'lowStock'])
             ->name('low-stock');
     });
+    Route::resource('inventories-batches', InventoryBatchController::class)
+        ->except(['create', 'edit']);
 
     // -------------------------------------
     // 🔄 تراکنش‌های انبار (Warehouse Transactions)
     // -------------------------------------
-    Route::resource('warehouse-transactions', WarehouseTransactionController::class);
+    // -------------------------------------
+// 🔄 تراکنش‌های انبار (Warehouse Transactions)
+// -------------------------------------
     Route::prefix('warehouse-transactions')->name('warehouse-transactions.')->group(function () {
-        // ورود به انبار
-        Route::post('receive', [WarehouseTransactionController::class, 'receive'])
-            ->name('receive');
 
-        // خروج از انبار
-        Route::post('issue', [WarehouseTransactionController::class, 'issue'])
-            ->name('issue');
-
-        // انتقال بین انبارها
-        Route::post('transfer', [WarehouseTransactionController::class, 'transfer'])
-            ->name('transfer');
-
-        // تایید/لغو تراکنش
-        Route::post('{transaction}/confirm', [WarehouseTransactionController::class, 'confirm'])
-            ->name('confirm');
-        Route::post('{transaction}/cancel', [WarehouseTransactionController::class, 'cancel'])
-            ->name('cancel');
-
-        // جزئیات بچ‌ها
-        Route::get('{transaction}/batch-details', [WarehouseTransactionController::class, 'batchDetails'])
-            ->name('batch-details');
-
-
+        // 📋 لیست و جزئیات
         Route::get('/', [WarehouseTransactionController::class, 'index'])->name('index');
-        Route::get('/create', [WarehouseTransactionController::class, 'create'])->name('create');
-        Route::post('/', [WarehouseTransactionController::class, 'store'])->name('store');
-        Route::get('/{id}', [WarehouseTransactionController::class, 'show'])->name('show');
+        Route::get('/{transaction}', [WarehouseTransactionController::class, 'show'])->name('show');
 
-        // عملیات ویژه
-        Route::post('/{id}/reverse', [WarehouseTransactionController::class, 'reverse'])->name('reverse');
+        // 🎯 عملیات تراکنش (فقط POST - فرم‌ها در warehouses هستند)
+        Route::post('/receive', [WarehouseTransactionController::class, 'receive'])->name('receive');
+        Route::post('/issue', [WarehouseTransactionController::class, 'issue'])->name('issue');
+        Route::post('/transfer', [WarehouseTransactionController::class, 'transfer'])->name('transfer');
 
-        // گزارش‌های مختلف
-        Route::get('/product/{productId}/transactions', [WarehouseTransactionController::class, 'productTransactions'])->name('product-transactions');
-        Route::get('/warehouse/{warehouseId}/transactions', [WarehouseTransactionController::class, 'warehouseTransactions'])->name('warehouse-transactions');
-        Route::get('/batch/{batchId}/transactions', [WarehouseTransactionController::class, 'batchTransactions'])->name('batch-transactions');
-        Route::get('/order/{orderId}/transactions', [WarehouseTransactionController::class, 'orderTransactions'])->name('order-transactions');
+        // ✅ تایید/لغو/برگشت
+        Route::post('/{transaction}/confirm', [WarehouseTransactionController::class, 'confirm'])->name('confirm');
+        Route::post('/{transaction}/cancel', [WarehouseTransactionController::class, 'cancel'])->name('cancel');
+        Route::post('/{transaction}/reverse', [WarehouseTransactionController::class, 'reverse'])->name('reverse');
 
-        // گزارش حرکت کالا
-        Route::get('/reports/movement', [WarehouseTransactionController::class, 'movementReport'])->name('movement-report');
-
-        // خروجی CSV
-        Route::get('/export/csv', [WarehouseTransactionController::class, 'exportCsv'])->name('export-csv');
+        // 📥 خروجی CSV
+        Route::get('/export', [WarehouseTransactionController::class, 'exportCsv'])->name('export');
     });
+
 
     // -------------------------------------
     // 👥 کاربران (Users)
     // -------------------------------------
-    Route::resource('users', UserController::class);
     Route::prefix('users')->name('users.')->group(function () {
         Route::post('{user}/toggle-status', [UserController::class, 'toggleStatus'])
             ->name('toggle-status');
         Route::post('{user}/reset-password', [UserController::class, 'resetPassword'])
             ->name('reset-password');
     });
+    Route::resource('users', UserController::class);
 
     // -------------------------------------
     // 💰 هزینه‌ها (Expenses)
     // -------------------------------------
-    Route::resource('expenses', ExpenseController::class);
     Route::prefix('expenses')->name('expenses.')->group(function () {
         Route::post('{expense}/approve', [ExpenseController::class, 'approve'])
             ->name('approve');
         Route::post('{expense}/reject', [ExpenseController::class, 'reject'])
             ->name('reject');
     });
+    Route::resource('expenses', ExpenseController::class);
 
     // -------------------------------------
     // 🔐 نقش‌ها و دسترسی‌ها (Roles & Permissions)
@@ -275,7 +261,6 @@ Route::middleware(['auth'])->group(function () {
     // -------------------------------------
     // 📄 پیش‌فاکتورها (Proforma Invoices)
     // -------------------------------------
-    Route::resource('proforma-invoices', ProformaInvoiceController::class);
     Route::prefix('proforma-invoices')->name('proforma-invoices.')->group(function () {
         Route::post('{proformaInvoice}/send', [ProformaInvoiceController::class, 'send'])
             ->name('send');
@@ -286,14 +271,15 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{proformaInvoice}/convert-to-order', [ProformaInvoiceController::class, 'convertToOrder'])
             ->name('convert-to-order');
     });
+    Route::resource('proforma-invoices', ProformaInvoiceController::class);
 
     // -------------------------------------
     // 📊 گزارشات (Reports)
     // -------------------------------------
     Route::prefix('reports')->name('reports.')->group(function () {
         // گزارش موجودی
-        Route::get('/inventory', [ReportController::class, 'inventoryReport'])->name('inventory');
-        Route::get('/inventory/export-excel', [ReportController::class, 'exportInventoryExcel'])->name('inventory.export-excel');
+        Route::get('/inventories', [ReportController::class, 'inventoryReport'])->name('inventories');
+        Route::get('/inventories/export-excel', [ReportController::class, 'exportInventoryExcel'])->name('inventories.export-excel');
 
         // گزارش فروش
         Route::get('/sales', [ReportController::class, 'salesReport'])->name('sales');
@@ -336,6 +322,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{notification}/read', [DashboardController::class, 'markAsRead'])->name('read');
         Route::post('read-all', [DashboardController::class, 'markAllAsRead'])->name('read-all');
     });
+
+
+
 });
 
 require __DIR__.'/auth.php';

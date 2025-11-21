@@ -8,7 +8,7 @@
             <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200">
                 افزودن محصول به انبار
             </h2>
-            <a href="{{ route('inventory.index') }}"
+            <a href="{{ route('inventories.index') }}"
                class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-2.5 rounded-lg transition-all flex items-center gap-2 shadow-md hover:shadow-lg">
                 بازگشت
             </a>
@@ -17,7 +17,7 @@
         <!-- فرم اصلی -->
         <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8">
-                <form action="{{ route('inventory.store') }}" method="POST">
+                <form action="{{ route('inventories.store') }}" method="POST">
                     @csrf
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -160,7 +160,7 @@
 
                     <!-- دکمه‌های اقدام -->
                     <div class="mt-8 flex justify-end gap-3">
-                        <a href="{{ route('inventory.index') }}"
+                        <a href="{{ route('inventories.index') }}"
                            class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2.5 px-6 rounded-lg transition-all shadow-md hover:shadow-lg">
                             انصراف
                         </a>

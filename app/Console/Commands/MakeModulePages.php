@@ -33,7 +33,7 @@ class MakeModulePages extends Command
             'products' => 'محصولات',
             'users' => 'کاربران',
             'expenses' => 'هزینه‌ها',
-            'inventory' => 'انبار'
+            'inventories' => 'انبار'
         ];
 
         foreach ($modules as $folder => $title) {
