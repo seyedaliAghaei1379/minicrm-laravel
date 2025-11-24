@@ -27,8 +27,8 @@ class InventoryBatch extends Model
     protected $casts = [
         'received_date' => 'date',
         'expiry_date' => 'date',
-        'initial_quantity' => 'decimal:3',      // ✅
-        'remaining_quantity' => 'decimal:3',    // ✅
+        'initial_quantity' => 'decimal:3',
+        'remaining_quantity' => 'decimal:3',
         'unit_cost' => 'decimal:2',
         'total_cost' => 'decimal:2',
     ];
@@ -52,11 +52,26 @@ class InventoryBatch extends Model
         return $this->belongsTo(Supplier::class);
     }
 
+    /**
+     * تراکنش اصلی که این بچ را ایجاد کرده
+     */
     public function transaction()
     {
         return $this->belongsTo(WarehouseTransaction::class, 'transaction_id');
     }
 
+    /**
+     * ✅ اضافه شد - تمام تراکنش‌های مرتبط با این بچ
+     */
+    public function transactions()
+    {
+        return $this->hasMany(WarehouseTransaction::class, 'reference_id')
+            ->where('reference_type', 'batch');
+    }
+
+    /**
+     * جزئیات استفاده از بچ در تراکنش‌ها
+     */
     public function batchDetails()
     {
         return $this->hasMany(TransactionBatchDetail::class, 'batch_id');
@@ -84,6 +99,25 @@ class InventoryBatch extends Model
             ->where('remaining_quantity', '>', 0);
     }
 
+    public function scopeInWarehouse($query, int $warehouseId)
+    {
+        return $query->where('warehouse_id', $warehouseId);
+    }
+
+    public function scopeForProduct($query, int $productId)
+    {
+        return $query->where('product_id', $productId);
+    }
+
+    /**
+     * مرتب‌سازی FIFO (قدیمی‌ترین اول)
+     */
+    public function scopeFifo($query)
+    {
+        return $query->orderBy('received_date', 'asc')
+            ->orderBy('id', 'asc');
+    }
+
     // ==========================================
     // Accessors
     // ==========================================
@@ -107,18 +141,66 @@ class InventoryBatch extends Model
         return $this->expiry_date && $this->expiry_date < now();
     }
 
+    public function getIsExpiringSoonAttribute(): bool
+    {
+        if (!$this->expiry_date) {
+            return false;
+        }
+
+        return $this->expiry_date <= now()->addDays(30) && $this->expiry_date > now();
+    }
+
     public function getDaysUntilExpiryAttribute(): ?int
     {
         if (!$this->expiry_date) {
             return null;
         }
 
-        return now()->diffInDays($this->expiry_date, false);
+        return (int) now()->diffInDays($this->expiry_date, false);
     }
 
     public function getRemainingValueAttribute(): float
     {
         return round($this->remaining_quantity * $this->unit_cost, 2);
+    }
+
+    public function getExpiryStatusAttribute(): string
+    {
+        if (!$this->expiry_date) {
+            return 'no_expiry';
+        }
+
+        if ($this->is_expired) {
+            return 'expired';
+        }
+
+        if ($this->is_expiring_soon) {
+            return 'expiring_soon';
+        }
+
+        return 'valid';
+    }
+
+    public function getExpiryStatusColorAttribute(): string
+    {
+        return match ($this->expiry_status) {
+            'expired' => 'red',
+            'expiring_soon' => 'orange',
+            'valid' => 'green',
+            'no_expiry' => 'gray',
+            default => 'gray',
+        };
+    }
+
+    public function getExpiryStatusTextAttribute(): string
+    {
+        return match ($this->expiry_status) {
+            'expired' => 'منقضی شده',
+            'expiring_soon' => 'در حال انقضا',
+            'valid' => 'معتبر',
+            'no_expiry' => 'بدون انقضا',
+            default => 'نامشخص',
+        };
     }
 
     // ==========================================
@@ -134,7 +216,7 @@ class InventoryBatch extends Model
             throw new \Exception("مقدار درخواستی ({$quantity}) بیشتر از موجودی باقیمانده ({$this->remaining_quantity}) است.");
         }
 
-        $this->remaining_quantity -= $quantity;
+        $this->remaining_quantity = round($this->remaining_quantity - $quantity, 3);
         return $this->save();
     }
 
@@ -143,7 +225,29 @@ class InventoryBatch extends Model
      */
     public function increaseQuantity(float $quantity): bool
     {
-        $this->remaining_quantity += $quantity;
+        $newQuantity = $this->remaining_quantity + $quantity;
+
+        if ($newQuantity > $this->initial_quantity) {
+            throw new \Exception("موجودی نمی‌تواند بیشتر از مقدار اولیه ({$this->initial_quantity}) باشد.");
+        }
+
+        $this->remaining_quantity = round($newQuantity, 3);
         return $this->save();
+    }
+
+    /**
+     * آیا فاده است؟
+     */
+    public function isUsable(): bool
+    {
+        return $this->remaining_quantity > 0 && !$this->is_expired;
+    }
+
+    /**
+     * آیا این بچ خالی است؟
+     */
+    public function isEmpty(): bool
+    {
+        return $this->remaining_quantity <= 0;
     }
 }

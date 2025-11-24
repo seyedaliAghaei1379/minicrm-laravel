@@ -68,17 +68,17 @@
         </div>
 
         <!-- فیلتر و جستجو -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+        <div class="bg-white  rounded-xl shadow-lg p-6">
             <form action="{{ route('projects.index') }}" method="GET" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <input type="text" name="search" value="{{ request('search') }}"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                                placeholder="جستجو عنوان پروژه...">
                     </div>
                     <div>
                         <select name="status"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white">
                             <option value="">همه وضعیت‌ها</option>
                             <option value="planning" {{ request('status') == 'planning' ? 'selected' : '' }}>برنامه‌ریزی</option>
                             <option value="in_progress" {{ request('status') == 'in_progress' ? 'selected' : '' }}>در حال انجام</option>
@@ -101,18 +101,18 @@
         </div>
 
         <!-- جدول پروژه‌ها -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full table-auto">
                     <thead>
-                    <tr class="bg-gray-200 dark:bg-gray-700">
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">#</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عنوان پروژه</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">وضعیت</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">تسک‌ها</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">شروع</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">پایان</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عملیات</th>
+                    <tr class="bg-gray-200 ">
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">#</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عنوان پروژه</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">وضعیت</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">تسک‌ها</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">شروع</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">پایان</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عملیات</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -135,12 +135,12 @@
                                 @if($project->status == 'completed') bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300
                                 @elseif($project->status == 'in_progress') bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300
                                 @elseif($project->status == 'on_hold') bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300
-                                @else bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300 @endif">
+                                @else bg-gray-100 text-gray-800   @endif">
                                 {{ __("project.status.{$project->status}") }}
                             </span>
                             </td>
                             <td class="px-4 py-3 text-center">
-                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <span class="text-sm font-medium text-gray-700 ">
                                 {{ $project->tasks_count }}
                             </span>
                             </td>

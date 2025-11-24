@@ -15,6 +15,7 @@ return new class extends Migration
             // روابط
             $table->foreignId('customer_id')->constrained()->onDelete('cascade');
             $table->foreignId('warehouse_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->constrained('users')->onDelete('set null');
 
             // فیلدهای مالی FIFO
             $table->decimal('subtotal', 15, 2)->comment('جمع قیمت محصولات');
@@ -25,14 +26,39 @@ return new class extends Migration
             $table->decimal('final_price', 12, 2)->comment('مبلغ نهایی');
 
             // فیلدهای FIFO برای محاسبه سود
-
             $table->decimal('total_cost', 15, 2)->nullable()->comment('بهای تمام شده کل (FIFO)');
             $table->decimal('gross_profit', 15, 2)->nullable()->comment('سود ناخالص');
             $table->decimal('profit_margin', 8, 2)->nullable()->comment('درصد سود');
 
-            // وضعیت‌ها
-            $table->enum('status', ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'])->default('pending');
-            $table->enum('payment_status', ['pending', 'paid', 'failed', 'refunded'])->default('pending');
+            // وضعیت‌ها (به ترتیب منطقی)
+            $table->enum('status', [
+                'pending',
+                'confirmed',
+                'processing',
+                'shipped',
+                'delivered',
+                'cancelled'
+            ])->default('pending');
+
+            $table->enum('warehouse_status', [
+                'pending',
+                'preparing',
+                'ready_to_ship',
+                'shipped',
+                'delivered'
+            ])->default('pending');
+
+            $table->enum('payment_status', [
+                'pending',
+                'paid',
+                'failed',
+                'refunded'
+            ])->default('pending');
+
+            // فیلدهای مدیریت انبار
+            $table->foreignId('assigned_to')->nullable()->constrained('users')->onDelete('set null')
+                ->comment('مدیر انبار مسئول');
+            $table->text('warehouse_notes')->nullable()->comment('یادداشت‌های انبار');
 
             // اطلاعات پرداخت و آدرس
             $table->string('payment_method')->nullable();
@@ -43,26 +69,26 @@ return new class extends Migration
 
             // تاریخ‌ها
             $table->timestamp('ordered_at')->nullable();
+            $table->timestamp('prepared_at')->nullable()->comment('زمان شروع آماده‌سازی');
+            $table->timestamp('ready_at')->nullable()->comment('زمان آماده شدن');
             $table->timestamp('shipped_at')->nullable();
             $table->timestamp('delivered_at')->nullable();
 
-            // کاربر ایجادکننده
-            $table->foreignId('created_by')->nullable()->constrained('users')->onDelete('cascade');
             $table->softDeletes();
-
             $table->timestamps();
 
             // ایندکس‌ها
             $table->index(['order_number', 'customer_id']);
             $table->index('status');
+            $table->index('warehouse_status');
             $table->index('payment_status');
             $table->index('ordered_at');
+            $table->index('assigned_to');
         });
     }
 
     public function down(): void
     {
-        // فقط جدول رو حذف کن - نیازی به dropColumn نیست
         Schema::dropIfExists('orders');
     }
 };

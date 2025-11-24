@@ -6,6 +6,8 @@ use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Models\Supplier;
+use App\Models\CurrentInventory;
+use App\Models\WarehouseTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -29,30 +31,24 @@ class InventoryBatchController extends Controller
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        // فیلتر بر اساس وضعیت
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
         // فیلتر بر اساس تامین‌کننده
         if ($request->filled('supplier_id')) {
             $query->where('supplier_id', $request->supplier_id);
         }
 
         // فیلتر بچ‌های فعال (موجودی دارند)
-        if ($request->filled('active_only')) {
-            $query->where('status', 'active')
-                ->where('available_quantity', '>', 0);
+        if ($request->boolean('active_only')) {
+            $query->where('remaining_quantity', '>', 0);
         }
 
         // فیلتر بچ‌های منقضی شده
-        if ($request->filled('expired')) {
+        if ($request->boolean('expired')) {
             $query->whereNotNull('expiry_date')
                 ->where('expiry_date', '<', now());
         }
 
         // فیلتر بچ‌های در حال انقضا (30 روز آینده)
-        if ($request->filled('expiring_soon')) {
+        if ($request->boolean('expiring_soon')) {
             $query->whereNotNull('expiry_date')
                 ->whereBetween('expiry_date', [now(), now()->addDays(30)]);
         }
@@ -60,37 +56,34 @@ class InventoryBatchController extends Controller
         // جستجوی شماره بچ
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('batch_number', 'LIKE', "%{$search}%")
-                    ->orWhere('reference_number', 'LIKE', "%{$search}%");
+                    ->orWhereHas('product', function ($q2) use ($search) {
+                        $q2->where('name', 'LIKE', "%{$search}%");
+                    });
             });
         }
 
         // مرتب‌سازی
         $sortBy = $request->get('sort_by', 'created_at');
         $sortOrder = $request->get('sort_order', 'desc');
-        $query->orderBy($sortBy, $sortOrder);
+        $allowedSorts = ['created_at', 'batch_number', 'received_date', 'expiry_date', 'remaining_quantity'];
 
-        $batches = $query->paginate(50);
+        if (in_array($sortBy, $allowedSorts)) {
+            $query->orderBy($sortBy, $sortOrder);
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
+        $batches = $query->paginate(50)->withQueryString();
 
         // آمار کلی
-        $stats = [
-            'total_batches' => InventoryBatch::count(),
-            'active_batches' => InventoryBatch::where('status', 'active')
-                ->where('available_quantity', '>', 0)
-                ->count(),
-            'expired_batches' => InventoryBatch::where('status', 'active')
-                ->whereNotNull('expiry_date')
-                ->where('expiry_date', '<', now())
-                ->count(),
-            'total_value' => InventoryBatch::where('status', 'active')
-                ->sum(DB::raw('available_quantity * unit_cost')),
-        ];
+        $stats = $this->calculateStats();
 
         // داده‌های مورد نیاز برای فیلترها
-        $products = Product::where('status', 'active')->get();
-        $warehouses = Warehouse::where('status', 'active')->get();
-        $suppliers = Supplier::where('status', 'active')->get();
+        $products = Product::where('status', 'active')->orderBy('name')->get();
+        $warehouses = Warehouse::where('status', 'active')->orderBy('name')->get();
+        $suppliers = Supplier::where('status', 'active')->orderBy('name')->get();
 
         return view('inventories-batches.index', compact(
             'batches',
@@ -102,6 +95,28 @@ class InventoryBatchController extends Controller
     }
 
     /**
+     * 📊 محاسبه آمار کلی بچ‌ها
+     */
+    private function calculateStats(): array
+    {
+        return [
+            'total_batches' => InventoryBatch::count(),
+            'active_batches' => InventoryBatch::where('remaining_quantity', '>', 0)->count(),
+            'expired_batches' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->where('expiry_date', '<', now())
+                ->count(),
+            'expiring_soon' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->whereBetween('expiry_date', [now(), now()->addDays(30)])
+                ->count(),
+            'total_value' => InventoryBatch::where('remaining_quantity', '>', 0)
+                    ->selectRaw('SUM(remaining_quantity * unit_cost) as total')
+                    ->value('total') ?? 0,
+        ];
+    }
+
+    /**
      * 📄 نمایش جزئیات یک بچ
      */
     public function show($id)
@@ -110,22 +125,24 @@ class InventoryBatchController extends Controller
             'product',
             'warehouse',
             'supplier',
-            'transactions' => function($query) {
-                $query->orderBy('transaction_date', 'desc');
-            }
+            'transaction',
+            'batchDetails.transaction'
         ])->findOrFail($id);
 
         // محاسبه اطلاعات بیشتر
         $batchInfo = [
+            'used_quantity' => $batch->initial_quantity - $batch->remaining_quantity,
             'utilization_rate' => $batch->initial_quantity > 0
-                ? (($batch->initial_quantity - $batch->available_quantity) / $batch->initial_quantity) * 100
+                ? round((($batch->initial_quantity - $batch->remaining_quantity) / $batch->initial_quantity) * 100, 2)
                 : 0,
             'days_until_expiry' => $batch->expiry_date
                 ? now()->diffInDays($batch->expiry_date, false)
                 : null,
             'is_expired' => $batch->expiry_date && $batch->expiry_date < now(),
-            'total_value' => $batch->available_quantity * $batch->unit_cost,
-            'age_in_days' => $batch->created_at->diffInDays(now()),
+            'current_value' => round($batch->remaining_quantity * $batch->unit_cost, 2),
+            'age_in_days' => $batch->received_date
+                ? $batch->received_date->diffInDays(now())
+                : $batch->created_at->diffInDays(now()),
         ];
 
         return view('inventories-batches.show', compact('batch', 'batchInfo'));
@@ -136,11 +153,19 @@ class InventoryBatchController extends Controller
      */
     public function create()
     {
-        $products = Product::where('status', 'active')->get();
-        $warehouses = Warehouse::where('status', 'active')->get();
-        $suppliers = Supplier::where('status', 'active')->get();
+        $products = Product::where('status', 'active')->orderBy('name')->get();
+        $warehouses = Warehouse::where('status', 'active')->orderBy('name')->get();
+        $suppliers = Supplier::where('status', 'active')->orderBy('name')->get();
 
-        return view('inventories-batches.create', compact('products', 'warehouses', 'suppliers'));
+        // تولید شماره بچ پیشنهادی
+        $suggestedBatchNumber = $this->generateBatchNumber();
+
+        return view('inventories-batches.create', compact(
+            'products',
+            'warehouses',
+            'suppliers',
+            'suggestedBatchNumber'
+        ));
     }
 
     /**
@@ -152,17 +177,30 @@ class InventoryBatchController extends Controller
             'product_id' => 'required|exists:products,id',
             'warehouse_id' => 'required|exists:warehouses,id',
             'supplier_id' => 'nullable|exists:suppliers,id',
-            'batch_number' => 'required|string|max:100|unique:inventory_batches',
-            'reference_number' => 'nullable|string|max:100',
-            'initial_quantity' => 'required|numeric|min:0',
+            'batch_number' => 'required|string|max:100|unique:inventory_batches,batch_number',
+            'received_date' => 'required|date|before_or_equal:today',
+            'initial_quantity' => 'required|numeric|min:0.001',
             'unit_cost' => 'required|numeric|min:0',
-            'manufacturing_date' => 'nullable|date',
-            'expiry_date' => 'nullable|date|after:manufacturing_date',
-            'notes' => 'nullable|string',
+            'expiry_date' => 'nullable|date|after:received_date',
+            'notes' => 'nullable|string|max:1000',
+        ], [
+            'product_id.required' => 'انتخاب محصول الزامی است.',
+            'warehouse_id.required' => 'انتخاب انبار الزامی است.',
+            'batch_number.required' => 'شماره بچ الزامی است.',
+            'batch_number.unique' => 'این شماره بچ قبلاً ثبت شده است.',
+            'received_date.required' => 'تاریخ دریافت الزامی است.',
+            'received_date.before_or_equal' => 'تاریخ دریافت نمی‌تواند در آینده باشد.',
+            'initial_quantity.required' => 'مقدار اولیه الزامی است.',
+            'initial_quantity.min' => 'مقدار اولیه باید بزرگتر از صفر باشد.',
+            'unit_cost.required' => 'قیمت واحد الزامی است.',
+            'expiry_date.after' => 'تاریخ انقضا باید بعد از تاریخ دریافت باشد.',
         ]);
 
         try {
             DB::beginTransaction();
+
+            // محاسبه هزینه کل
+            $totalCost = $validated['initial_quantity'] * $validated['unit_cost'];
 
             // ایجاد بچ جدید
             $batch = InventoryBatch::create([
@@ -170,14 +208,13 @@ class InventoryBatchController extends Controller
                 'warehouse_id' => $validated['warehouse_id'],
                 'supplier_id' => $validated['supplier_id'] ?? null,
                 'batch_number' => $validated['batch_number'],
-                'reference_number' => $validated['reference_number'] ?? null,
+                'received_date' => $validated['received_date'],
                 'initial_quantity' => $validated['initial_quantity'],
-                'available_quantity' => $validated['initial_quantity'],
+                'remaining_quantity' => $validated['initial_quantity'],
                 'unit_cost' => $validated['unit_cost'],
-                'manufacturing_date' => $validated['manufacturing_date'] ?? null,
+                'total_cost' => $totalCost,
                 'expiry_date' => $validated['expiry_date'] ?? null,
                 'notes' => $validated['notes'] ?? null,
-                'status' => 'active',
             ]);
 
             // به‌روزرسانی موجودی جاری
@@ -189,12 +226,15 @@ class InventoryBatchController extends Controller
             );
 
             // ثبت تراکنش انبار
-            $this->recordWarehouseTransaction(
+            $transaction = $this->recordWarehouseTransaction(
                 $batch,
                 'in',
                 $batch->initial_quantity,
-                'Initial batch receipt'
+                'دریافت بچ جدید'
             );
+
+            // به‌روزرسانی transaction_id در بچ
+            $batch->update(['transaction_id' => $transaction->id]);
 
             DB::commit();
 
@@ -218,16 +258,20 @@ class InventoryBatchController extends Controller
     {
         $batch = InventoryBatch::findOrFail($id);
 
-        // فقط بچ‌هایی که هنوز استفاده نشده‌اند قابل ویرایش هستند
-        if ($batch->available_quantity !== $batch->initial_quantity) {
-            return back()->with('error', 'بچ‌های استفاده شده قابل ویرایش نیستند.');
-        }
+        // فقط بچ‌هایی که هنوز استفاده نشده‌اند قابل ویرایش کامل هستند
+        $isFullyEditable = $batch->remaining_quantity == $batch->initial_quantity;
 
-        $products = Product::where('status', 'active')->get();
-        $warehouses = Warehouse::where('status', 'active')->get();
-        $suppliers = Supplier::where('status', 'active')->get();
+        $products = Product::where('status', 'active')->orderBy('name')->get();
+        $warehouses = Warehouse::where('status', 'active')->orderBy('name')->get();
+        $suppliers = Supplier::where('status', 'active')->orderBy('name')->get();
 
-        return view('inventories-batches.edit', compact('batch', 'products', 'warehouses', 'suppliers'));
+        return view('inventories-batches.edit', compact(
+            'batch',
+            'products',
+            'warehouses',
+            'suppliers',
+            'isFullyEditable'
+        ));
     }
 
     /**
@@ -236,42 +280,49 @@ class InventoryBatchController extends Controller
     public function update(Request $request, $id)
     {
         $batch = InventoryBatch::findOrFail($id);
+        $isFullyEditable = $batch->remaining_quantity == $batch->initial_quantity;
 
-        // فقط بچ‌هایی که هنوز استفاده نشده‌اند قابل ویرایش هستند
-        if ($batch->available_quantity !== $batch->initial_quantity) {
-            return back()->with('error', 'بچ‌های استفاده شده قابل ویرایش نیستند.');
+        // قوانین اعتبارسنجی بر اساس وضعیت بچ
+        $rules = [
+            'supplier_id' => 'nullable|exists:suppliers,id',
+            'expiry_date' => 'nullable|date',
+            'notes' => 'nullable|string|max:1000',
+        ];
+
+        // اگر بچ استفاده نشده، فیلدهای بیشتری قابل ویرایش است
+        if ($isFullyEditable) {
+            $rules['unit_cost'] = 'required|numeric|min:0';
+            $rules['received_date'] = 'required|date|before_or_equal:today';
         }
 
-        $validated = $request->validate([
-            'supplier_id' => 'nullable|exists:suppliers,id',
-            'reference_number' => 'nullable|string|max:100',
-            'unit_cost' => 'required|numeric|min:0',
-            'manufacturing_date' => 'nullable|date',
-            'expiry_date' => 'nullable|date|after:manufacturing_date',
-            'notes' => 'nullable|string',
-        ]);
+        $validated = $request->validate($rules);
 
         try {
             DB::beginTransaction();
 
-            $oldCost = $batch->unit_cost;
-
-            $batch->update([
+            $updateData = [
                 'supplier_id' => $validated['supplier_id'] ?? null,
-                'reference_number' => $validated['reference_number'] ?? null,
-                'unit_cost' => $validated['unit_cost'],
-                'manufacturing_date' => $validated['manufacturing_date'] ?? null,
                 'expiry_date' => $validated['expiry_date'] ?? null,
                 'notes' => $validated['notes'] ?? null,
-            ]);
+            ];
 
-            // اگر هزینه واحد تغییر کرده، موجودی جاری را به‌روزرسانی کن
-            if ($oldCost != $validated['unit_cost']) {
-                $this->recalculateCurrentInventoryCost(
-                    $batch->product_id,
-                    $batch->warehouse_id
-                );
+            // اگر بچ استفاده نشده، هزینه واحد هم قابل تغییر است
+            if ($isFullyEditable) {
+                $oldCost = $batch->unit_cost;
+                $updateData['unit_cost'] = $validated['unit_cost'];
+                $updateData['received_date'] = $validated['received_date'];
+                $updateData['total_cost'] = $batch->initial_quantity * $validated['unit_cost'];
+
+                // اگر هزینه واحد تغییر کرده، موجودی جاری را به‌روزرسانی کن
+                if ($oldCost != $validated['unit_cost']) {
+                    $this->recalculateCurrentInventoryCost(
+                        $batch->product_id,
+                        $batch->warehouse_id
+                    );
+                }
             }
+
+            $batch->update($updateData);
 
             DB::commit();
 
@@ -289,14 +340,14 @@ class InventoryBatchController extends Controller
     }
 
     /**
-     * 🗑️ غیرفعال کردن بچ
+     * 🗑️ حذف بچ
      */
     public function destroy($id)
     {
         $batch = InventoryBatch::findOrFail($id);
 
         // فقط بچ‌هایی که استفاده نشده‌اند قابل حذف هستند
-        if ($batch->available_quantity !== $batch->initial_quantity) {
+        if ($batch->remaining_quantity != $batch->initial_quantity) {
             return back()->with('error', 'فقط بچ‌های استفاده نشده قابل حذف هستند.');
         }
 
@@ -307,7 +358,7 @@ class InventoryBatchController extends Controller
             $this->updateCurrentInventory(
                 $batch->product_id,
                 $batch->warehouse_id,
-                -$batch->available_quantity,
+                -$batch->remaining_quantity,
                 $batch->unit_cost
             );
 
@@ -315,26 +366,292 @@ class InventoryBatchController extends Controller
             $this->recordWarehouseTransaction(
                 $batch,
                 'adjustment',
-                -$batch->available_quantity,
-                'Batch deleted/cancelled'
+                -$batch->remaining_quantity,
+                'حذف بچ - لغو دریافت'
             );
 
-            // غیرفعال کردن بچ
-            $batch->update([
-                'status' => 'inactive',
-                'available_quantity' => 0,
-            ]);
+            // حذف بچ
+            $batch->delete();
 
             DB::commit();
 
             return redirect()
                 ->route('inventories-batches.index')
-                ->with('success', 'بچ با موفقیت غیرفعال شد.');
+                ->with('success', 'بچ با موفقیت حذف شد.');
 
         } catch (\Exception $e) {
             DB::rollBack();
 
             return back()->with('error', 'خطا در حذف بچ: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * 📊 جزئیات بچ (API-like)
+     */
+    public function details($id)
+    {
+        $batch = InventoryBatch::with([
+            'product:id,name,sku,unit',
+            'warehouse:id,name',
+            'supplier:id,name',
+            'batchDetails' => function ($query) {
+                $query->with('transaction:id,type,transaction_date')
+                    ->orderBy('created_at', 'desc');
+            }
+        ])->findOrFail($id);
+
+        $history = $batch->batchDetails->map(function ($detail) {
+            return [
+                'date' => $detail->created_at->format('Y-m-d H:i'),
+                'type' => $detail->transaction->type ?? 'unknown',
+                'quantity' => $detail->quantity,
+                'unit_cost' => $detail->unit_cost,
+                'total_cost' => $detail->total_cost,
+            ];
+        });
+
+        return response()->json([
+            'batch' => [
+                'id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'product' => $batch->product->name,
+                'warehouse' => $batch->warehouse->name,
+                'supplier' => $batch->supplier?->name,
+                'initial_quantity' => $batch->initial_quantity,
+                'remaining_quantity' => $batch->remaining_quantity,
+                'unit_cost' => $batch->unit_cost,
+                'expiry_date' => $batch->expiry_date?->format('Y-m-d'),
+                'is_expired' => $batch->is_expired,
+                'days_until_expiry' => $batch->days_until_expiry,
+            ],
+            'history' => $history,
+        ]);
+    }
+
+    /**
+     * 🔧 تنظیم موجودی بچ (Adjustment)
+     */
+    public function adjust(Request $request, $id)
+    {
+        $batch = InventoryBatch::findOrFail($id);
+
+        $validated = $request->validate([
+            'adjustment_type' => 'required|in:increase,decrease,set',
+            'quantity' => 'required|numeric|min:0',
+            'reason' => 'required|string|max:500',
+        ], [
+            'adjustment_type.required' => 'نوع تنظیم الزامی است.',
+            'quantity.required' => 'مقدار الزامی است.',
+            'reason.required' => 'دلیل تنظیم الزامی است.',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            $oldQuantity = $batch->remaining_quantity;
+            $newQuantity = $oldQuantity;
+
+            switch ($validated['adjustment_type']) {
+                case 'increase':
+                    $newQuantity = $oldQuantity + $validated['quantity'];
+                    break;
+                case 'decrease':
+                    $newQuantity = max(0, $oldQuantity - $validated['quantity']);
+                    break;
+                case 'set':
+                    $newQuantity = $validated['quantity'];
+                    break;
+            }
+
+            // نمی‌توان بیشتر از مقدار اولیه تنظیم کرد
+            if ($newQuantity > $batch->initial_quantity) {
+                return back()->with('error', 'موجودی نمی‌تواند بیشتر از مقدار اولیه باشد.');
+            }
+
+            $quantityChange = $newQuantity - $oldQuantity;
+
+            // به‌روزرسانی بچ
+            $batch->update(['remaining_quantity' => $newQuantity]);
+
+            // به‌روزرسانی موجودی جاری
+            $this->updateCurrentInventory(
+                $batch->product_id,
+                $batch->warehouse_id,
+                $quantityChange,
+                $batch->unit_cost
+            );
+
+            // ثبت تراکنش
+            $this->recordWarehouseTransaction(
+                $batch,
+                'adjustment',
+                $quantityChange,
+                $validated['reason']
+            );
+
+            DB::commit();
+
+            return back()->with('success', 'موجودی بچ با موفقیت تنظیم شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return back()->with('error', 'خطا در تنظیم موجودی: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * ⏰ نمایش بچ‌های در حال انقضا
+     */
+    public function expiring(Request $request)
+    {
+        $days = $request->get('days', 30);
+        $days = min(max($days, 1), 365); // محدود کردن بین 1 تا 365 روز
+
+        $batches = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->whereNotNull('expiry_date')
+            ->whereBetween('expiry_date', [now(), now()->addDays($days)])
+            ->with(['product', 'warehouse', 'supplier'])
+            ->orderBy('expiry_date', 'asc')
+            ->paginate(50)
+            ->withQueryString();
+
+        // دسته‌بندی بر اساس زمان انقضا
+        $categorized = [
+            'this_week' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->whereBetween('expiry_date', [now(), now()->addWeek()])
+                ->count(),
+            'this_month' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->whereBetween('expiry_date', [now(), now()->addMonth()])
+                ->count(),
+            'this_quarter' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->whereBetween('expiry_date', [now(), now()->addMonths(3)])
+                ->count(),
+        ];
+
+        $stats = [
+            'total_expiring' => $batches->total(),
+            'total_quantity' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->whereBetween('expiry_date', [now(), now()->addDays($days)])
+                ->sum('remaining_quantity'),
+            'total_value' => InventoryBatch::where('remaining_quantity', '>', 0)
+                    ->whereNotNull('expiry_date')
+                    ->whereBetween('expiry_date', [now(), now()->addDays($days)])
+                    ->selectRaw('SUM(remaining_quantity * unit_cost) as total')
+                    ->value('total') ?? 0,
+        ];
+
+        return view('inventories-batches.expiring', compact('batches', 'categorized', 'stats', 'days'));
+    }
+
+    /**
+     * 📉 نمایش بچ‌های کم موجود
+     */
+    public function lowStock(Request $request)
+    {
+        $threshold = $request->get('threshold', 10);
+
+        $batches = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->where('remaining_quantity', '<=', $threshold)
+            ->with(['product', 'warehouse', 'supplier'])
+            ->orderBy('remaining_quantity', 'asc')
+            ->paginate(50)
+            ->withQueryString();
+
+        $stats = [
+            'total_low_stock' => $batches->total(),
+            'total_quantity' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->where('remaining_quantity', '<=', $threshold)
+                ->sum('remaining_quantity'),
+        ];
+
+        return view('inventories-batches.low-stock', compact('batches', 'stats', 'threshold'));
+    }
+
+    /**
+     * ⚠️ نمایش بچ‌های منقضی شده
+     */
+    public function expired()
+    {
+        $batches = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->whereNotNull('expiry_date')
+            ->where('expiry_date', '<', now())
+            ->with(['product', 'warehouse', 'supplier'])
+            ->orderBy('expiry_date', 'asc')
+            ->paginate(50);
+
+        $stats = [
+            'total_expired' => $batches->total(),
+            'total_quantity' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->whereNotNull('expiry_date')
+                ->where('expiry_date', '<', now())
+                ->sum('remaining_quantity'),
+            'total_value' => InventoryBatch::where('remaining_quantity', '>', 0)
+                    ->whereNotNull('expiry_date')
+                    ->where('expiry_date', '<', now())
+                    ->selectRaw('SUM(remaining_quantity * unit_cost) as total')
+                    ->value('total') ?? 0,
+        ];
+
+        return view('inventories-batches.expired', compact('batches', 'stats'));
+    }
+
+    /**
+     * 🗑️ تبدیل بچ منقضی به ضایعات
+     */
+    public function markAsWaste(Request $request, $id)
+    {
+        $batch = InventoryBatch::findOrFail($id);
+
+        if (!$batch->expiry_date || $batch->expiry_date >= now()) {
+            return back()->with('error', 'این بچ هنوز منقضی نشده است.');
+        }
+
+        if ($batch->remaining_quantity <= 0) {
+            return back()->with('error', 'این بچ موجودی ندارد.');
+        }
+
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            $wasteQuantity = $batch->remaining_quantity;
+
+            // کاهش موجودی جاری
+            $this->updateCurrentInventory(
+                $batch->product_id,
+                $batch->warehouse_id,
+                -$wasteQuantity,
+                $batch->unit_cost
+            );
+
+            // ثبت تراکنش ضایعات
+            $this->recordWarehouseTransaction(
+                $batch,
+                'waste',
+                -$wasteQuantity,
+                $validated['reason'] ?? 'ضایعات - انقضای ' . $batch->expiry_date->format('Y-m-d')
+            );
+
+            // به‌روزرسانی بچ
+            $batch->update(['remaining_quantity' => 0]);
+
+            DB::commit();
+
+            return back()->with('success', "بچ با موفقیت به عنوان ضایعات ثبت شد. مقدار: {$wasteQuantity}");
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return back()->with('error', 'خطا در ثبت ضایعات: ' . $e->getMessage());
         }
     }
 
@@ -346,23 +663,20 @@ class InventoryBatchController extends Controller
         $product = Product::findOrFail($productId);
 
         $batches = InventoryBatch::where('product_id', $productId)
-            ->where('status', 'active')
-            ->where('available_quantity', '>', 0)
+            ->where('remaining_quantity', '>', 0)
             ->with(['warehouse', 'supplier'])
-            ->orderBy('created_at', 'asc') // FIFO
+            ->orderBy('received_date', 'asc') // FIFO
+            ->orderBy('id', 'asc')
             ->get();
+
+        $totalQuantity = $batches->sum('remaining_quantity');
+        $totalValue = $batches->sum(fn($b) => $b->remaining_quantity * $b->unit_cost);
 
         $stats = [
             'total_batches' => $batches->count(),
-            'total_quantity' => $batches->sum('available_quantity'),
-            'total_value' => $batches->sum(function($batch) {
-                return $batch->available_quantity * $batch->unit_cost;
-            }),
-            'average_cost' => $batches->count() > 0
-                ? $batches->sum(function($batch) {
-                    return $batch->available_quantity * $batch->unit_cost;
-                }) / $batches->sum('available_quantity')
-                : 0,
+            'total_quantity' => $totalQuantity,
+            'total_value' => round($totalValue, 2),
+            'average_cost' => $totalQuantity > 0 ? round($totalValue / $totalQuantity, 2) : 0,
         ];
 
         return view('inventories-batches.product-batches', compact('product', 'batches', 'stats'));
@@ -376,8 +690,7 @@ class InventoryBatchController extends Controller
         $warehouse = Warehouse::findOrFail($warehouseId);
 
         $batches = InventoryBatch::where('warehouse_id', $warehouseId)
-            ->where('status', 'active')
-            ->where('available_quantity', '>', 0)
+            ->where('remaining_quantity', '>', 0)
             ->with(['product', 'supplier'])
             ->orderBy('created_at', 'desc')
             ->paginate(50);
@@ -385,184 +698,95 @@ class InventoryBatchController extends Controller
         $stats = [
             'total_batches' => $batches->total(),
             'total_products' => InventoryBatch::where('warehouse_id', $warehouseId)
-                ->where('status', 'active')
-                ->where('available_quantity', '>', 0)
+                ->where('remaining_quantity', '>', 0)
                 ->distinct('product_id')
-                ->count(),
+                ->count('product_id'),
             'total_value' => InventoryBatch::where('warehouse_id', $warehouseId)
-                ->where('status', 'active')
-                ->sum(DB::raw('available_quantity * unit_cost')),
+                    ->where('remaining_quantity', '>', 0)
+                    ->selectRaw('SUM(remaining_quantity * unit_cost) as total')
+                    ->value('total') ?? 0,
         ];
 
         return view('inventories-batches.warehouse-batches', compact('warehouse', 'batches', 'stats'));
     }
 
-    /**
-     * ⚠️ نمایش بچ‌های منقضی شده
-     */
-    public function expiredBatches()
-    {
-        $batches = InventoryBatch::where('status', 'active')
-            ->where('available_quantity', '>', 0)
-            ->whereNotNull('expiry_date')
-            ->where('expiry_date', '<', now())
-            ->with(['product', 'warehouse', 'supplier'])
-            ->orderBy('expiry_date', 'asc')
-            ->paginate(50);
-
-        $stats = [
-            'total_expired' => $batches->total(),
-            'total_quantity' => $batches->sum('available_quantity'),
-            'total_value' => $batches->sum(function($batch) {
-                return $batch->available_quantity * $batch->unit_cost;
-            }),
-        ];
-
-        return view('inventories-batches.expired', compact('batches', 'stats'));
-    }
+    // ==========================================
+    // 🔧 متدهای کمکی (Helper Methods)
+    // ==========================================
 
     /**
-     * ⏰ نمایش بچ‌های در حال انقضا
+     * تولید شماره بچ خودکار
      */
-    public function expiringBatches(Request $request)
+    private function generateBatchNumber(): string
     {
-        // تعداد روزهای پیش‌رو (پیش‌فرض: 30 روز)
-        $days = $request->get('days', 30);
-        $endDate = now()->addDays($days);
+        $prefix = 'BTH';
+        $date = now()->format('Ymd');
+        $lastBatch = InventoryBatch::where('batch_number', 'LIKE', "{$prefix}-{$date}-%")
+            ->orderBy('id', 'desc')
+            ->first();
 
-        $batches = InventoryBatch::where('status', 'active')
-            ->where('available_quantity', '>', 0)
-            ->whereNotNull('expiry_date')
-            ->whereBetween('expiry_date', [now(), $endDate])
-            ->with(['product', 'warehouse', 'supplier'])
-            ->orderBy('expiry_date', 'asc')
-            ->paginate(50);
-
-        // دسته‌بندی بر اساس زمان انقضا
-        $categorized = [
-            'this_week' => InventoryBatch::where('status', 'active')
-                ->where('available_quantity', '>', 0)
-                ->whereNotNull('expiry_date')
-                ->whereBetween('expiry_date', [now(), now()->addWeek()])
-                ->count(),
-            'this_month' => InventoryBatch::where('status', 'active')
-                ->where('available_quantity', '>', 0)
-                ->whereNotNull('expiry_date')
-                ->whereBetween('expiry_date', [now(), now()->addMonth()])
-                ->count(),
-            'this_quarter' => InventoryBatch::where('status', 'active')
-                ->where('available_quantity', '>', 0)
-                ->whereNotNull('expiry_date')
-                ->whereBetween('expiry_date', [now(), now()->addMonths(3)])
-                ->count(),
-        ];
-
-        return view('inventories-batches.expiring', compact('batches', 'categorized', 'days'));
-    }
-
-    /**
-     * 🔄 تبدیل بچ منقضی شده به ضایعات
-     */
-    public function markAsWaste($id)
-    {
-        $batch = InventoryBatch::findOrFail($id);
-
-        if (!$batch->expiry_date || $batch->expiry_date >= now()) {
-            return back()->with('error', 'این بچ هنوز منقضی نشده است.');
+        if ($lastBatch) {
+            $lastNumber = (int) substr($lastBatch->batch_number, -4);
+            $newNumber = str_pad($lastNumber + 1, 4, '0', STR_PAD_LEFT);
+        } else {
+            $newNumber = '0001';
         }
 
-        try {
-            DB::beginTransaction();
-
-            // کاهش موجودی
-            $this->updateCurrentInventory(
-                $batch->product_id,
-                $batch->warehouse_id,
-                -$batch->available_quantity,
-                $batch->unit_cost
-            );
-
-            // ثبت تراکنش
-            $this->recordWarehouseTransaction(
-                $batch,
-                'adjustment',
-                -$batch->available_quantity,
-                'Marked as waste - Expired on ' . $batch->expiry_date->format('Y-m-d')
-            );
-
-            // به‌روزرسانی بچ
-            $batch->update([
-                'status' => 'waste',
-                'available_quantity' => 0,
-            ]);
-
-            DB::commit();
-
-            return back()->with('success', 'بچ با موفقیت به عنوان ضایعات ثبت شد.');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->with('error', 'خطا در ثبت ضایعات: ' . $e->getMessage());
-        }
+        return "{$prefix}-{$date}-{$newNumber}";
     }
-
-    /**
-     * 🔧 متدهای کمکی (Helper Methods)
-     */
 
     /**
      * به‌روزرسانی موجودی جاری
      */
-    private function updateCurrentInventory($productId, $warehouseId, $quantityChange, $unitCost)
+    private function updateCurrentInventory(int $productId, int $warehouseId, float $quantityChange, float $unitCost): void
     {
-        $inventory = \App\Models\CurrentInventory::firstOrCreate(
+        $inventory = CurrentInventory::firstOrCreate(
             [
                 'product_id' => $productId,
                 'warehouse_id' => $warehouseId,
             ],
             [
                 'quantity' => 0,
+                'physical_quantity' => 0,
+                'reserved_quantity' => 0,
                 'unit_cost' => $unitCost,
             ]
         );
 
-        $newQuantity = $inventory->quantity + $quantityChange;
+        $oldQuantity = $inventory->quantity;
+        $newQuantity = $oldQuantity + $quantityChange;
 
-        // محاسبه میانگین وزنی هزینه
+        // محاسبه میانگین وزنی هزینه (فقط برای افزایش موجودی)
         if ($quantityChange > 0 && $newQuantity > 0) {
-            $totalCost = ($inventory->quantity * $inventory->unit_cost) + ($quantityChange * $unitCost);
+            $totalCost = ($oldQuantity * $inventory->unit_cost) + ($quantityChange * $unitCost);
             $newUnitCost = $totalCost / $newQuantity;
         } else {
             $newUnitCost = $inventory->unit_cost;
         }
 
         $inventory->update([
-            'quantity' => $newQuantity,
-            'unit_cost' => $newUnitCost,
-            'last_updated' => now(),
+            'quantity' => max(0, $newQuantity),
+            'physical_quantity' => max(0, $newQuantity),
+            'unit_cost' => round($newUnitCost, 2),
         ]);
     }
 
     /**
      * محاسبه مجدد هزینه موجودی جاری
      */
-    private function recalculateCurrentInventoryCost($productId, $warehouseId)
+    private function recalculateCurrentInventoryCost(int $productId, int $warehouseId): void
     {
         $batches = InventoryBatch::where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
-            ->where('status', 'active')
-            ->where('available_quantity', '>', 0)
+            ->where('remaining_quantity', '>', 0)
             ->get();
 
-        $totalQuantity = $batches->sum('available_quantity');
-        $totalCost = $batches->sum(function($batch) {
-            return $batch->available_quantity * $batch->unit_cost;
-        });
+        $totalQuantity = $batches->sum('remaining_quantity');
+        $totalCost = $batches->sum(fn($b) => $b->remaining_quantity * $b->unit_cost);
 
-        $averageCost = $totalQuantity > 0 ? $totalCost / $totalQuantity : 0;
+        $averageCost = $totalQuantity > 0 ? round($totalCost / $totalQuantity, 2) : 0;
 
-        \App\Models\CurrentInventory::where('product_id', $productId)
+        CurrentInventory::where('product_id', $productId)
             ->where('warehouse_id', $warehouseId)
             ->update(['unit_cost' => $averageCost]);
     }
@@ -570,19 +794,19 @@ class InventoryBatchController extends Controller
     /**
      * ثبت تراکنش انبار
      */
-    private function recordWarehouseTransaction($batch, $type, $quantity, $notes = null)
+    private function recordWarehouseTransaction(InventoryBatch $batch, string $type, float $quantity, ?string $notes = null): WarehouseTransaction
     {
-        \App\Models\WarehouseTransaction::create([
+        return WarehouseTransaction::create([
             'product_id' => $batch->product_id,
             'warehouse_id' => $batch->warehouse_id,
-            'batch_id' => $batch->id,
             'type' => $type,
             'quantity' => abs($quantity),
-            'unit_cost' => $batch->unit_cost,
             'transaction_date' => now(),
-            'reference_number' => $batch->reference_number,
+            'reference_type' => 'batch',
+            'reference_id' => $batch->id,
             'notes' => $notes,
             'user_id' => auth()->id(),
+            'status' => 'completed',
         ]);
     }
 }

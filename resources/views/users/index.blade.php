@@ -15,10 +15,10 @@
         </div>
 
         <!-- فرم جستجو -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+        <div class="bg-white  rounded-xl shadow-lg p-6">
             <form action="{{ route('users.index') }}" method="GET" class="flex gap-3">
                 <input type="text" name="search" value="{{ request('search') }}"
-                       class="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                       class="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                        placeholder="جستجو بر اساس نام یا ایمیل...">
                 <button type="submit"
                         class="bg-blue-500 hover:bg-blue-700 text-white font-bold px-6 py-2.5 rounded-lg transition-all shadow-md hover:shadow-lg">
@@ -34,17 +34,17 @@
         </div>
 
         <!-- جدول کاربران -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full table-auto">
                     <thead>
-                    <tr class="bg-gray-200 dark:bg-gray-700">
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">#</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">نام</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">ایمیل</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">نقش‌ها</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">تاریخ ایجاد</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عملیات</th>
+                    <tr class="bg-gray-200 ">
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">#</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">نام</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">ایمیل</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">نقش‌ها</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">تاریخ ایجاد</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عملیات</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">

@@ -15,18 +15,18 @@
         </div>
 
         <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8 space-y-8">
                 <form action="{{ route('expenses.store') }}" method="POST">
                     @csrf
 
                     <!-- عنوان هزینه -->
                     <div class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-6 rounded-xl shadow-md">
-                        <label for="title" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        <label for="title" class="block text-sm font-medium text-gray-700  mb-2">
                             عنوان هزینه <span class="text-red-500">*</span>
                         </label>
                         <input type="text"
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('title') border-red-500 @enderror"
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('title') border-red-500 @enderror"
                                id="title" name="title" value="{{ old('title') }}"
                                placeholder="مثال: خرید تجهیزات اداری، حقوق کارکنان، تبلیغات"
                                required>
@@ -38,11 +38,11 @@
                     <!-- مبلغ و دسته‌بندی -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-6 rounded-xl shadow-md">
-                            <label for="amount" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="amount" class="block text-sm font-medium text-gray-700  mb-2">
                                 مبلغ (تومان) <span class="text-red-500">*</span>
                             </label>
                             <input type="number" step="1000" min="0"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('amount') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500  dark:border-gray-600 dark:text-white @error('amount') border-red-500 @enderror"
                                    id="amount" name="amount" value="{{ old('amount') }}" required>
                             @error('amount')
                             <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -50,11 +50,11 @@
                         </div>
 
                         <div class="bg-gradient-to-br from-indigo-50 to-indigo-100 dark:from-indigo-900/20 dark:to-indigo-800/20 p-6 rounded-xl shadow-md">
-                            <label for="category" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="category" class="block text-sm font-medium text-gray-700  mb-2">
                                 دسته‌بندی <span class="text-red-500">*</span>
                             </label>
                             <select name="category"
-                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('category') border-red-500 @enderror"
+                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500  dark:border-gray-600 dark:text-white @error('category') border-red-500 @enderror"
                                     required>
                                 <option value="">انتخاب دسته‌بندی</option>
                                 @foreach($categories as $category)
@@ -81,9 +81,9 @@
 
                     <!-- توضیحات -->
                     <div class="bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 p-6 rounded-xl shadow-md">
-                        <label for="note" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">توضیحات</label>
+                        <label for="note" class="block text-sm font-medium text-gray-700  mb-2">توضیحات</label>
                         <textarea name="note"
-                                  class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('note') border-red-500 @enderror"
+                                  class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('note') border-red-500 @enderror"
                                   rows="4"
                                   placeholder="توضیحات اختیاری درباره هزینه...">{{ old('note') }}</textarea>
                         @error('note')

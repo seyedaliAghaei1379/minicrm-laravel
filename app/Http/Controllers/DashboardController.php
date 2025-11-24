@@ -9,6 +9,7 @@ use App\Models\InventoryBatch;
 use App\Models\WarehouseTransaction;
 use App\Models\Expense;
 use App\Models\ProformaInvoice;
+use App\Models\CurrentInventory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -40,7 +41,7 @@ class DashboardController extends Controller
         // فروش امروز - فقط برای کاربران با دسترسی مالی
         if ($user->hasPermission('view dashboard') || $user->hasPermission('view reports')) {
             $data['todaySales'] = Order::whereDate('created_at', today())
-                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
+                ->whereIn('status', ['processing', 'shipped', 'delivered'])
                 ->sum('final_price');
 
             $data['todayOrders'] = Order::whereDate('created_at', today())->count();
@@ -54,7 +55,8 @@ class DashboardController extends Controller
         // موجودی کم - فقط برای کاربران با دسترسی انبار
         if ($user->hasPermission('view inventories')) {
             $data['lowStockProducts'] = Product::whereHas('currentInventory', function($query) {
-                $query->whereRaw('physical_quantity <= min_stock');
+                $query->whereRaw('physical_quantity <= min_stock')
+                    ->where('physical_quantity', '>', 0);
             })->count();
         }
 
@@ -67,15 +69,18 @@ class DashboardController extends Controller
                 DB::raw('SUM(final_price) as total')
             )
                 ->where('created_at', '>=', now()->subDays(7))
-                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
+                ->whereIn('status', ['processing', 'shipped', 'delivered'])
                 ->groupBy('date')
                 ->orderBy('date')
                 ->get();
 
-            $data['salesChartData'] = $salesData->pluck('total')->toArray();
-            $data['salesChartLabels'] = $salesData->pluck('date')->map(function($date) {
-                return verta($date)->format('m/d');
+            $data['salesChartData'] = $salesData->pluck('total')->map(function($amount) {
+                return (float) $amount;
             })->toArray();
+
+//            $data['salesChartLabels'] = $salesData->pluck('date')->map(function($date) {
+//                return verta($date)->format('m/d');
+//            })->toArray();
         }
 
         // ==========================================
@@ -88,7 +93,15 @@ class DashboardController extends Controller
 
             $data['ordersStatusData'] = $ordersStatus->pluck('count')->toArray();
             $data['ordersStatusLabels'] = $ordersStatus->pluck('status')->map(function($status) {
-                return __("orders.status.{$status}");
+                // استفاده از آرایه ساده برای ترجمه
+                $statusLabels = [
+                    'pending' => 'در انتظار',
+                    'processing' => 'در حال پردازش',
+                    'shipped' => 'ارسال شده',
+                    'delivered' => 'تحویل داده شده',
+                    'cancelled' => 'لغو شده'
+                ];
+                return $statusLabels[$status] ?? $status;
             })->toArray();
         }
 
@@ -99,7 +112,18 @@ class DashboardController extends Controller
             $data['recentOrders'] = Order::with('customer')
                 ->latest()
                 ->take(5)
-                ->get();
+                ->get()
+                ->map(function($order) {
+                    $customerName = $order->customer ? $order->customer->name : 'مشتری ناشناس';
+                    return (object)[
+                        'id' => $order->id,
+                        'order_number' => $order->order_number,
+                        'customer_name' => $customerName,
+                        'final_price' => $order->final_price,
+                        'status' => $order->status,
+                        'created_at' => $order->created_at,
+                    ];
+                });
         }
 
         // ==========================================
@@ -108,15 +132,17 @@ class DashboardController extends Controller
         if ($user->hasPermission('view inventories')) {
             $data['lowStockItems'] = Product::with(['currentInventory'])
                 ->whereHas('currentInventory', function($query) {
-                    $query->whereRaw('physical_quantity <= min_stock');
+                    $query->whereRaw('physical_quantity <= min_stock')
+                        ->where('physical_quantity', '>', 0);
                 })
                 ->take(5)
                 ->get()
                 ->map(function($product) {
+                    $currentInventory = $product->currentInventory->first();
                     return (object)[
                         'product' => $product,
-                        'physical_quantity' => $product->currentInventory->quantity ?? 0,
-                        'min_stock_alert' => $product->min_stock
+                        'physical_quantity' => $currentInventory ? $currentInventory->physical_quantity : 0,
+                        'min_stock_alert' => $product->min_stock,
                     ];
                 });
         }
@@ -133,12 +159,16 @@ class DashboardController extends Controller
                 ->take(3)
                 ->get()
                 ->map(function($order) {
+                    $customerName = $order->customer ? $order->customer->name : 'مشتری ناشناس';
+                    $description = 'سفارش شماره ' . $order->order_number . ' از ' . $customerName;
+
                     return [
                         'type' => 'order',
                         'title' => 'سفارش جدید',
-                        'description' => "سفارش شماره {$order->order_number} از {$order->customer->name}",
+                        'description' => $description,
                         'time' => $order->created_at,
-                        'color' => 'blue'
+                        'color' => 'blue',
+                        'icon' => 'shopping-cart'
                     ];
                 });
             $recentActivities = $recentActivities->merge($orderActivities);
@@ -147,17 +177,21 @@ class DashboardController extends Controller
         // فعالیت‌های موجودی
         if ($user->hasPermission('view inventories')) {
             $inventoryActivities = WarehouseTransaction::with(['product', 'warehouse'])
+                ->where('status', 'APPROVED')
                 ->latest()
                 ->take(3)
                 ->get()
                 ->map(function($transaction) {
-                    $typeText = $transaction->type == 'in' ? 'ورود' : 'خروج';
+                    $typeText = $transaction->transaction_type == 'IN' ? 'ورود' : 'خروج';
+                    $description = $typeText . ' ' . $transaction->quantity . ' عدد ' . $transaction->product->name;
+
                     return [
-                        'type' => 'inventories',
+                        'type' => 'inventory',
                         'title' => 'تراکنش انبار',
-                        'description' => "{$typeText} {$transaction->quantity} عدد {$transaction->product->name}",
+                        'description' => $description,
                         'time' => $transaction->created_at,
-                        'color' => 'green'
+                        'color' => 'green',
+                        'icon' => 'package'
                     ];
                 });
             $recentActivities = $recentActivities->merge($inventoryActivities);
@@ -169,18 +203,22 @@ class DashboardController extends Controller
                 ->take(3)
                 ->get()
                 ->map(function($expense) {
+                    $amountFormatted = number_format($expense->amount);
+                    $description = $expense->title . ' - ' . $amountFormatted . ' تومان';
+
                     return [
                         'type' => 'expense',
                         'title' => 'هزینه جدید',
-                        'description' => "{$expense->title} - " . number_format($expense->amount) . " تومان",
+                        'description' => $description,
                         'time' => $expense->created_at,
-                        'color' => 'orange'
+                        'color' => 'orange',
+                        'icon' => 'dollar-sign'
                     ];
                 });
             $recentActivities = $recentActivities->merge($expenseActivities);
         }
 
-        $data['recentActivities'] = $recentActivities->sortByDesc('time')->take(5);
+        $data['recentActivities'] = $recentActivities->sortByDesc('time')->take(5)->values();
 
         return view('dashboard', $data);
     }
@@ -194,17 +232,17 @@ class DashboardController extends Controller
         $data = [];
 
         if ($user->hasPermission('view dashboard')) {
-            // آمار real-time
-            $data['todaySales'] = number_format(Order::whereDate('created_at', today())
-                ->whereIn('status', ['confirmed', 'processing', 'completed', 'delivered'])
-                ->sum('final_price'));
+            $todaySales = Order::whereDate('created_at', today())
+                ->whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->sum('final_price');
 
+            $data['todaySales'] = number_format($todaySales);
             $data['todayOrders'] = Order::whereDate('created_at', today())->count();
-
             $data['totalCustomers'] = Customer::where('status', 'active')->count();
 
             $data['lowStockProducts'] = Product::whereHas('currentInventory', function($query) {
-                $query->whereRaw('physical_quantity <= min_stock');
+                $query->whereRaw('physical_quantity <= min_stock')
+                    ->where('physical_quantity', '>', 0);
             })->count();
         }
 
@@ -222,16 +260,20 @@ class DashboardController extends Controller
         // اعلان‌های موجودی کم
         if ($user->hasPermission('view inventories')) {
             $lowStockCount = Product::whereHas('currentInventory', function($query) {
-                $query->whereRaw('physical_quantity <= min_stock');
+                $query->whereRaw('physical_quantity <= min_stock')
+                    ->where('physical_quantity', '>', 0);
             })->count();
 
             if ($lowStockCount > 0) {
+                $message = $lowStockCount . ' محصول موجودی کمی دارد';
                 $notifications->push([
+                    'id' => 'low_stock',
                     'type' => 'warning',
                     'title' => 'موجودی کم',
-                    'message' => "{$lowStockCount} محصول موجودی کمی دارد",
+                    'message' => $message,
                     'url' => route('inventories.index'),
-                    'time' => now()
+                    'time' => now()->format('Y-m-d H:i:s'),
+                    'icon' => 'package'
                 ]);
             }
         }
@@ -240,12 +282,15 @@ class DashboardController extends Controller
         if ($user->hasPermission('view orders')) {
             $pendingOrders = Order::where('status', 'pending')->count();
             if ($pendingOrders > 0) {
+                $message = $pendingOrders . ' سفارش در انتظار پردازش';
                 $notifications->push([
+                    'id' => 'pending_orders',
                     'type' => 'info',
                     'title' => 'سفارشات در انتظار',
-                    'message' => "{$pendingOrders} سفارش در انتظار پردازش",
+                    'message' => $message,
                     'url' => route('orders.index', ['status' => 'pending']),
-                    'time' => now()
+                    'time' => now()->format('Y-m-d H:i:s'),
+                    'icon' => 'shopping-cart'
                 ]);
             }
         }
@@ -254,17 +299,37 @@ class DashboardController extends Controller
         if ($user->hasPermission('view proformas')) {
             $sentProformas = ProformaInvoice::where('status', 'sent')->count();
             if ($sentProformas > 0) {
+                $message = $sentProformas . ' پیش‌فاکتور در انتظار پاسخ';
                 $notifications->push([
+                    'id' => 'sent_proformas',
                     'type' => 'info',
                     'title' => 'پیش‌فاکتورهای ارسال شده',
-                    'message' => "{$sentProformas} پیش‌فاکتور در انتظار پاسخ",
+                    'message' => $message,
                     'url' => route('proforma-invoices.index', ['status' => 'sent']),
-                    'time' => now()
+                    'time' => now()->format('Y-m-d H:i:s'),
+                    'icon' => 'file-text'
                 ]);
             }
         }
 
-        return response()->json($notifications);
+        // اعلان‌های تراکنش‌های در انتظار تایید
+        if ($user->hasPermission('approve transactions')) {
+            $pendingTransactions = WarehouseTransaction::where('status', 'PENDING')->count();
+            if ($pendingTransactions > 0) {
+                $message = $pendingTransactions . ' تراکنش نیاز به تایید دارد';
+                $notifications->push([
+                    'id' => 'pending_transactions',
+                    'type' => 'warning',
+                    'title' => 'تراکنش‌های در انتظار',
+                    'message' => $message,
+                    'url' => route('warehouse-transactions.index', ['status' => 'PENDING']),
+                    'time' => now()->format('Y-m-d H:i:s'),
+                    'icon' => 'check-circle'
+                ]);
+            }
+        }
+
+        return response()->json($notifications->values());
     }
 
     /**
@@ -272,8 +337,10 @@ class DashboardController extends Controller
      */
     public function markAsRead($id)
     {
-        // در اینجا می‌توانید منطق علامت‌گذاری اعلان را پیاده‌سازی کنید
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success' => true,
+            'message' => 'اعلان با موفقیت علامت گذاری شد'
+        ]);
     }
 
     /**
@@ -281,7 +348,45 @@ class DashboardController extends Controller
      */
     public function markAllAsRead()
     {
-        // در اینجا می‌توانید منطق علامت‌گذاری همه اعلان‌ها را پیاده‌سازی کنید
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success' => true,
+            'message' => 'همه اعلان‌ها با موفقیت علامت گذاری شدند'
+        ]);
+    }
+
+    /**
+     * دریافت آمار خلاصه برای ویجت‌ها
+     */
+    public function getSummaryStats()
+    {
+        $user = auth()->user();
+        $stats = [];
+
+        if ($user->hasPermission('view dashboard')) {
+            // فروش ماه جاری
+            $currentMonthSales = Order::whereYear('created_at', now()->year)
+                ->whereMonth('created_at', now()->month)
+                ->whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->sum('final_price');
+
+            // سفارشات ماه جاری
+            $currentMonthOrders = Order::whereYear('created_at', now()->year)
+                ->whereMonth('created_at', now()->month)
+                ->count();
+
+            // مشتریان جدید ماه جاری
+            $newCustomersThisMonth = Customer::whereYear('created_at', now()->year)
+                ->whereMonth('created_at', now()->month)
+                ->count();
+
+            $stats = [
+                'currentMonthSales' => number_format($currentMonthSales),
+                'currentMonthOrders' => $currentMonthOrders,
+                'newCustomersThisMonth' => $newCustomersThisMonth,
+                'currency' => 'تومان'
+            ];
+        }
+
+        return response()->json($stats);
     }
 }

@@ -15,7 +15,7 @@
         </div>
 
         <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <!-- اطلاعات هزینه -->
@@ -25,21 +25,21 @@
                         </h3>
                         <div class="space-y-5 text-sm">
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">شناسه:</label>
+                                <label class="font-medium text-gray-700 ">شناسه:</label>
                                 <p class="text-gray-900 dark:text-white mt-1 font-mono">#{{ str_pad($expense->id, 5, '0', STR_PAD_LEFT) }}</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">عنوان:</label>
+                                <label class="font-medium text-gray-700 ">عنوان:</label>
                                 <p class="text-lg font-bold text-gray-900 dark:text-white mt-1">{{ $expense->title }}</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">مبلغ:</label>
+                                <label class="font-medium text-gray-700 ">مبلغ:</label>
                                 <p class="text-2xl font-bold text-red-600 mt-1">
                                     {{ number_format($expense->amount) }} تومان
                                 </p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">دسته‌بندی:</label>
+                                <label class="font-medium text-gray-700 ">دسته‌بندی:</label>
                                 <span class="inline-block mt-1 bg-blue-100 text-blue-800 px-3 py-1.5 rounded-full text-sm font-medium shadow-sm dark:bg-blue-900 dark:text-blue-300">
                                 {{ $expense->category }}
                             </span>
@@ -54,15 +54,15 @@
                         </h3>
                         <div class="space-y-5 text-sm">
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">تاریخ هزینه:</label>
+                                <label class="font-medium text-gray-700 ">تاریخ هزینه:</label>
                                 <p class="text-gray-900 dark:text-white mt-1 font-medium">@jalali($expense->date)</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">تاریخ ثبت:</label>
+                                <label class="font-medium text-gray-700 ">تاریخ ثبت:</label>
                                 <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($expense->created_at)</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">آخرین ویرایش:</label>
+                                <label class="font-medium text-gray-700 ">آخرین ویرایش:</label>
                                 <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($expense->updated_at)</p>
                             </div>
                         </div>
@@ -75,7 +75,7 @@
                         <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
                             توضیحات
                         </h3>
-                        <p class="text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">{{ $expense->note }}</p>
+                        <p class="text-gray-700  whitespace-pre-line leading-relaxed">{{ $expense->note }}</p>
                     </div>
                 @endif
 

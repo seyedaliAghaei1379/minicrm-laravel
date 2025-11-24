@@ -10,6 +10,7 @@ use App\Models\InventoryBatch;
 use App\Models\WarehouseTransaction;
 use App\Models\CurrentInventory;
 use App\Models\Customer;
+use App\Models\ProductCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -25,10 +26,12 @@ class ReportController extends Controller
         $quickStats = [
             'total_products' => Product::where('status', 'active')->count(),
             'total_warehouses' => Warehouse::where('status', 'active')->count(),
-            'total_orders' => Order::whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])->count(),
+            'total_orders' => Order::whereIn('status', ['processing', 'shipped', 'delivered'])->count(),
             'total_inventory_value' => $this->calculateTotalInventoryValue(),
             'low_stock_items' => $this->getLowStockCount(),
-            'expired_batches' => InventoryBatch::where('expiration_date', '<', now())->count(),
+            'expired_batches' => InventoryBatch::where('expiry_date', '<', now())
+                ->where('remaining_quantity', '>', 0)
+                ->count(),
         ];
 
         // نمودار فروش 7 روز گذشته
@@ -46,34 +49,30 @@ class ReportController extends Controller
     public function inventoryReport(Request $request)
     {
         $query = CurrentInventory::with(['product.category', 'warehouse'])
-            ->where('quantity', '>', 0);
+            ->where('physical_quantity', '>', 0);
 
-        // فیلتر بر اساس انبار
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        // فیلتر بر اساس دسته‌بندی
         if ($request->filled('category_id')) {
             $query->whereHas('product', function($q) use ($request) {
                 $q->where('category_id', $request->category_id);
             });
         }
 
-        // فیلتر موجودی کم
         if ($request->filled('low_stock') && $request->low_stock == '1') {
             $query->whereHas('product', function($q) {
-                $q->whereRaw('current_inventories.quantity <= products.minimum_stock_level');
+                $q->whereRaw('current_inventory.physical_quantity <= products.min_stock');
             });
         }
 
-        // مرتب‌سازی
         $sortBy = $request->get('sort_by', 'product.name');
         $sortOrder = $request->get('sort_order', 'asc');
 
         if ($sortBy === 'product.name') {
-            $query->join('products', 'current_inventories.product_id', '=', 'products.id')
-                ->select('current_inventories.*')
+            $query->join('products', 'current_inventory.product_id', '=', 'products.id')
+                ->select('current_inventory.*')
                 ->orderBy('products.name', $sortOrder);
         } else {
             $query->orderBy($sortBy, $sortOrder);
@@ -81,19 +80,17 @@ class ReportController extends Controller
 
         $inventory = $query->paginate(50);
 
-        // محاسبه آمار
         $stats = [
             'total_items' => $inventory->total(),
-            'total_quantity' => CurrentInventory::sum('quantity'),
-            'total_value' => CurrentInventory::sum(DB::raw('quantity * unit_cost')),
+            'total_quantity' => CurrentInventory::sum('physical_quantity'),
+            'total_value' => CurrentInventory::sum('total_value'),
             'low_stock_items' => CurrentInventory::whereHas('product', function($q) {
-                $q->whereRaw('current_inventories.quantity <= products.minimum_stock_level');
+                $q->whereRaw('current_inventory.physical_quantity <= products.min_stock');
             })->count(),
         ];
 
-        // داده‌های فیلتر
         $warehouses = Warehouse::where('status', 'active')->get();
-        $categories = \App\Models\Category::all();
+        $categories = ProductCategory::all();
 
         return view('reports.inventories', compact('inventory', 'stats', 'warehouses', 'categories'));
     }
@@ -107,52 +104,54 @@ class ReportController extends Controller
         $dateTo = $request->get('date_to', now()->format('Y-m-d'));
 
         $query = Order::with(['customer', 'items.product'])
-            ->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('order_date', [$dateFrom, $dateTo]);
+            ->whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
 
-        // فیلتر بر اساس مشتری
         if ($request->filled('customer_id')) {
             $query->where('customer_id', $request->customer_id);
         }
 
-        // فیلتر بر اساس وضعیت
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        $orders = $query->orderBy('order_date', 'desc')->paginate(50);
+        $orders = $query->orderBy('ordered_at', 'desc')->paginate(50);
 
-        // آمار فروش
+        // ✅ اصلاح: استفاده از unit_price * quantity
         $stats = [
             'total_orders' => $orders->total(),
-            'total_revenue' => Order::whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                ->whereBetween('order_date', [$dateFrom, $dateTo])
-                ->sum('total_amount'),
-            'total_paid' => Order::whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                ->whereBetween('order_date', [$dateFrom, $dateTo])
-                ->sum('paid_amount'),
-            'average_order_value' => Order::whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                ->whereBetween('order_date', [$dateFrom, $dateTo])
-                ->avg('total_amount'),
+            'total_revenue' => Order::whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+                ->sum('final_price'),
+            'total_paid' => Order::whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+                ->where('payment_status', 'paid')
+                ->sum('final_price'),
+            'average_order_value' => Order::whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+                ->avg('final_price'),
             'total_items_sold' => OrderItem::whereHas('order', function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
             })->sum('quantity'),
         ];
 
-        // نمودار فروش روزانه
-        $dailySales = Order::selectRaw('DATE(order_date) as date, SUM(total_amount) as total')
-            ->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('order_date', [$dateFrom, $dateTo])
+        $dailySales = Order::selectRaw('DATE(ordered_at) as date, SUM(final_price) as total')
+            ->whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo])
             ->groupBy('date')
             ->orderBy('date')
             ->get();
 
-        // محصولات پرفروش در این بازه
-        $topProducts = OrderItem::select('product_id', DB::raw('SUM(quantity) as total_quantity'), DB::raw('SUM(subtotal) as total_revenue'))
+        // ✅ اصلاح کامل: محاسبه درآمد از unit_price * quantity
+        $topProducts = OrderItem::select(
+            'product_id',
+            DB::raw('SUM(quantity) as total_quantity'),
+            DB::raw('SUM(unit_price * quantity) as total_revenue')
+        )
             ->whereHas('order', function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
             })
             ->with('product')
             ->groupBy('product_id')
@@ -160,9 +159,8 @@ class ReportController extends Controller
             ->limit(10)
             ->get();
 
-        // داده‌های فیلتر
         $customers = Customer::where('status', 'active')->get();
-        $statuses = ['confirmed', 'processing', 'shipped', 'delivered'];
+        $statuses = ['processing', 'shipped', 'delivered'];
 
         return view('reports.sales', compact(
             'orders',
@@ -177,73 +175,67 @@ class ReportController extends Controller
     }
 
     /**
-     * 📈 گزارش سود و زیان (Profit & Loss)
+     * 📈 گزارش سود و زیان
      */
     public function profitLossReport(Request $request)
     {
         $dateFrom = $request->get('date_from', now()->subMonth()->format('Y-m-d'));
         $dateTo = $request->get('date_to', now()->format('Y-m-d'));
 
-        // محاسبه درآمد کل
-        $totalRevenue = Order::whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('order_date', [$dateFrom, $dateTo])
-            ->sum('total_amount');
+        $totalRevenue = Order::whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+            ->sum('final_price');
 
-        // محاسبه بهای تمام شده (COGS)
-        $totalCOGS = OrderItem::whereHas('order', function($q) use ($dateFrom, $dateTo) {
-            $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                ->whereBetween('order_date', [$dateFrom, $dateTo]);
-        })->sum(DB::raw('quantity * cost_price'));
+        $totalCOGS = Order::whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+            ->sum('total_cost');
 
-        // سود ناخالص
         $grossProfit = $totalRevenue - $totalCOGS;
         $grossProfitMargin = $totalRevenue > 0 ? ($grossProfit / $totalRevenue) * 100 : 0;
 
-        // تحلیل به تفکیک محصول
+        // ✅ اصلاح: محاسبه صحیح درآمد و سود
         $productAnalysis = OrderItem::select(
             'product_id',
             DB::raw('SUM(quantity) as total_quantity'),
-            DB::raw('SUM(subtotal) as total_revenue'),
-            DB::raw('SUM(quantity * cost_price) as total_cogs'),
-            DB::raw('SUM(subtotal - (quantity * cost_price)) as total_profit')
+            DB::raw('SUM(unit_price * quantity) as total_revenue'),
+            DB::raw('SUM(total_cost) as total_cogs'),
+            DB::raw('SUM((unit_price * quantity) - total_cost) as total_profit')
         )
             ->whereHas('order', function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
             })
             ->with('product')
             ->groupBy('product_id')
             ->orderByDesc('total_profit')
             ->get();
 
-        // تحلیل به تفکیک دسته‌بندی
+        // ✅ اصلاح: تحلیل دسته‌بندی
         $categoryAnalysis = OrderItem::select(
             'products.category_id',
             DB::raw('SUM(order_items.quantity) as total_quantity'),
-            DB::raw('SUM(order_items.subtotal) as total_revenue'),
-            DB::raw('SUM(order_items.quantity * order_items.cost_price) as total_cogs'),
-            DB::raw('SUM(order_items.subtotal - (order_items.quantity * order_items.cost_price)) as total_profit')
+            DB::raw('SUM(order_items.unit_price * order_items.quantity) as total_revenue'),
+            DB::raw('SUM(order_items.total_cost) as total_cogs'),
+            DB::raw('SUM((order_items.unit_price * order_items.quantity) - order_items.total_cost) as total_profit')
         )
             ->join('products', 'order_items.product_id', '=', 'products.id')
             ->whereHas('order', function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
             })
-            ->groupBy('products.category_id')
             ->with('product.category')
+            ->groupBy('products.category_id')
             ->orderByDesc('total_profit')
             ->get();
 
-        // نمودار سود ماهانه
-        $monthlyProfit = OrderItem::selectRaw('
-                DATE_FORMAT(orders.order_date, "%Y-%m") as month,
-                SUM(order_items.subtotal) as revenue,
-                SUM(order_items.quantity * order_items.cost_price) as cogs,
-                SUM(order_items.subtotal - (order_items.quantity * order_items.cost_price)) as profit
+        $monthlyProfit = Order::selectRaw('
+                DATE_FORMAT(ordered_at, "%Y-%m") as month,
+                SUM(final_price) as revenue,
+                SUM(total_cost) as cogs,
+                SUM(gross_profit) as profit
             ')
-            ->join('orders', 'order_items.order_id', '=', 'orders.id')
-            ->whereIn('orders.status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('orders.order_date', [$dateFrom, $dateTo])
+            ->whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo])
             ->groupBy('month')
             ->orderBy('month')
             ->get();
@@ -252,7 +244,7 @@ class ReportController extends Controller
             'total_revenue' => $totalRevenue,
             'total_cogs' => $totalCOGS,
             'gross_profit' => $grossProfit,
-            'gross_profit_margin' => $grossProfitMargin,
+            'gross_profit_margin' => round($grossProfitMargin, 2),
         ];
 
         return view('reports.profit-loss', compact(
@@ -273,42 +265,35 @@ class ReportController extends Controller
         $daysAhead = $request->get('days_ahead', 30);
 
         $query = InventoryBatch::with(['product', 'warehouse'])
-            ->where('available_quantity', '>', 0)
-            ->where('expiration_date', '<=', now()->addDays($daysAhead))
-            ->where('status', 'active');
+            ->where('remaining_quantity', '>', 0)
+            ->where('expiry_date', '<=', now()->addDays($daysAhead))
+            ->whereNotNull('expiry_date');
 
-        // فیلتر بر اساس انبار
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        // مرتب‌سازی بر اساس تاریخ انقضا
-        $batches = $query->orderBy('expiration_date', 'asc')->paginate(50);
+        $batches = $query->orderBy('expiry_date', 'asc')->paginate(50);
 
-        // دسته‌بندی بر اساس وضعیت
-        $expired = InventoryBatch::where('available_quantity', '>', 0)
-            ->where('expiration_date', '<', now())
-            ->where('status', 'active')
+        $expired = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->where('expiry_date', '<', now())
             ->count();
 
-        $expiringSoon = InventoryBatch::where('available_quantity', '>', 0)
-            ->whereBetween('expiration_date', [now(), now()->addDays(7)])
-            ->where('status', 'active')
+        $expiringSoon = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->whereBetween('expiry_date', [now(), now()->addDays(7)])
             ->count();
 
-        $expiringThisMonth = InventoryBatch::where('available_quantity', '>', 0)
-            ->whereBetween('expiration_date', [now(), now()->addDays(30)])
-            ->where('status', 'active')
+        $expiringThisMonth = InventoryBatch::where('remaining_quantity', '>', 0)
+            ->whereBetween('expiry_date', [now(), now()->addDays(30)])
             ->count();
 
         $stats = [
             'expired' => $expired,
             'expiring_soon' => $expiringSoon,
             'expiring_this_month' => $expiringThisMonth,
-            'total_value_at_risk' => InventoryBatch::where('available_quantity', '>', 0)
-                ->where('expiration_date', '<=', now()->addDays($daysAhead))
-                ->where('status', 'active')
-                ->sum(DB::raw('available_quantity * unit_cost')),
+            'total_value_at_risk' => InventoryBatch::where('remaining_quantity', '>', 0)
+                ->where('expiry_date', '<=', now()->addDays($daysAhead))
+                ->sum(DB::raw('remaining_quantity * unit_cost')),
         ];
 
         $warehouses = Warehouse::where('status', 'active')->get();
@@ -317,7 +302,7 @@ class ReportController extends Controller
     }
 
     /**
-     * 📊 گزارش حرکت محصولات (Product Movement)
+     * 📊 گزارش حرکت محصولات
      */
     public function productMovementReport(Request $request)
     {
@@ -326,38 +311,40 @@ class ReportController extends Controller
 
         $movements = WarehouseTransaction::select(
             'product_id',
-            DB::raw('SUM(CASE WHEN type = "in" THEN quantity ELSE 0 END) as total_in'),
-            DB::raw('SUM(CASE WHEN type = "out" THEN quantity ELSE 0 END) as total_out'),
-            DB::raw('SUM(CASE WHEN type = "in" THEN quantity WHEN type = "out" THEN -quantity ELSE 0 END) as net_movement'),
+            DB::raw('SUM(CASE WHEN transaction_type = "IN" THEN quantity ELSE 0 END) as total_in'),
+            DB::raw('SUM(CASE WHEN transaction_type = "OUT" THEN quantity ELSE 0 END) as total_out'),
+            DB::raw('SUM(CASE WHEN transaction_type = "IN" THEN quantity WHEN transaction_type = "OUT" THEN -quantity ELSE 0 END) as net_movement'),
             DB::raw('COUNT(*) as transaction_count')
         )
             ->with('product')
+            ->where('status', 'APPROVED')
             ->whereBetween('transaction_date', [$dateFrom, $dateTo])
             ->groupBy('product_id')
             ->having('transaction_count', '>', 0);
 
-        // فیلتر بر اساس انبار
         if ($request->filled('warehouse_id')) {
             $movements->where('warehouse_id', $request->warehouse_id);
         }
 
-        // مرتب‌سازی
         $sortBy = $request->get('sort_by', 'net_movement');
         $sortOrder = $request->get('sort_order', 'desc');
         $movements->orderBy($sortBy, $sortOrder);
 
         $movements = $movements->paginate(50);
 
-        // آمار کلی
         $stats = [
             'total_products' => $movements->total(),
-            'total_in' => WarehouseTransaction::where('type', 'in')
+            'total_in' => WarehouseTransaction::where('transaction_type', 'IN')
+                ->where('status', 'APPROVED')
                 ->whereBetween('transaction_date', [$dateFrom, $dateTo])
                 ->sum('quantity'),
-            'total_out' => WarehouseTransaction::where('type', 'out')
+            'total_out' => WarehouseTransaction::where('transaction_type', 'OUT')
+                ->where('status', 'APPROVED')
                 ->whereBetween('transaction_date', [$dateFrom, $dateTo])
                 ->sum('quantity'),
-            'total_transactions' => WarehouseTransaction::whereBetween('transaction_date', [$dateFrom, $dateTo])->count(),
+            'total_transactions' => WarehouseTransaction::where('status', 'APPROVED')
+                ->whereBetween('transaction_date', [$dateFrom, $dateTo])
+                ->count(),
         ];
 
         $warehouses = Warehouse::where('status', 'active')->get();
@@ -375,18 +362,17 @@ class ReportController extends Controller
 
         $customers = Customer::select('customers.*')
             ->withCount(['orders' => function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
             }])
             ->withSum(['orders as total_spent' => function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
-            }], 'total_amount')
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
+            }], 'final_price')
             ->having('orders_count', '>', 0)
             ->orderByDesc('total_spent')
             ->paginate(50);
 
-        // آمار کلی
         $stats = [
             'total_customers' => $customers->total(),
             'total_revenue' => $customers->sum('total_spent'),
@@ -394,15 +380,14 @@ class ReportController extends Controller
             'top_customer_revenue' => $customers->first() ? $customers->first()->total_spent : 0,
         ];
 
-        // مشتریان برتر
         $topCustomers = Customer::withCount(['orders' => function($q) use ($dateFrom, $dateTo) {
-            $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                ->whereBetween('order_date', [$dateFrom, $dateTo]);
+            $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
         }])
             ->withSum(['orders as total_spent' => function($q) use ($dateFrom, $dateTo) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-                    ->whereBetween('order_date', [$dateFrom, $dateTo]);
-            }], 'total_amount')
+                $q->whereIn('status', ['processing', 'shipped', 'delivered'])
+                    ->whereBetween('ordered_at', [$dateFrom, $dateTo]);
+            }], 'final_price')
             ->having('orders_count', '>', 0)
             ->orderByDesc('total_spent')
             ->limit(10)
@@ -418,34 +403,31 @@ class ReportController extends Controller
     {
         $query = CurrentInventory::with(['product.category', 'warehouse'])
             ->whereHas('product', function($q) {
-                $q->whereRaw('current_inventories.quantity <= products.minimum_stock_level');
+                $q->whereRaw('current_inventory.physical_quantity <= products.min_stock');
             });
 
-        // فیلتر بر اساس انبار
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
-        // فیلتر بر اساس دسته‌بندی
         if ($request->filled('category_id')) {
             $query->whereHas('product', function($q) use ($request) {
                 $q->where('category_id', $request->category_id);
             });
         }
 
-        $lowStockItems = $query->orderBy('quantity', 'asc')->paginate(50);
+        $lowStockItems = $query->orderBy('physical_quantity', 'asc')->paginate(50);
 
-        // آمار
         $stats = [
             'total_items' => $lowStockItems->total(),
             'critical_items' => CurrentInventory::whereHas('product', function($q) {
-                $q->whereRaw('current_inventories.quantity < (products.minimum_stock_level * 0.5)');
+                $q->whereRaw('current_inventory.physical_quantity < (products.min_stock * 0.5)');
             })->count(),
-            'out_of_stock' => CurrentInventory::where('quantity', 0)->count(),
+            'out_of_stock' => CurrentInventory::where('physical_quantity', 0)->count(),
         ];
 
         $warehouses = Warehouse::where('status', 'active')->get();
-        $categories = \App\Models\Category::all();
+        $categories = ProductCategory::all();
 
         return view('reports.low-stock', compact('lowStockItems', 'stats', 'warehouses', 'categories'));
     }
@@ -458,57 +440,38 @@ class ReportController extends Controller
         $dateFrom = $request->get('date_from', now()->subMonth()->format('Y-m-d'));
         $dateTo = $request->get('date_to', now()->format('Y-m-d'));
 
-        $query = \App\Models\Payment::with(['order.customer'])
-            ->whereBetween('payment_date', [$dateFrom, $dateTo]);
+        $orders = Order::with(['customer'])
+            ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+            ->orderBy('ordered_at', 'desc')
+            ->paginate(50);
 
-        // فیلتر بر اساس روش پرداخت
-        if ($request->filled('payment_method')) {
-            $query->where('payment_method', $request->payment_method);
-        }
-
-        $payments = $query->orderBy('payment_date', 'desc')->paginate(50);
-
-        // آمار پرداخت‌ها
         $stats = [
-            'total_payments' => $payments->total(),
-            'total_amount' => \App\Models\Payment::whereBetween('payment_date', [$dateFrom, $dateTo])->sum('amount'),
-            'cash_payments' => \App\Models\Payment::where('payment_method', 'cash')
-                ->whereBetween('payment_date', [$dateFrom, $dateTo])
-                ->sum('amount'),
-            'card_payments' => \App\Models\Payment::where('payment_method', 'card')
-                ->whereBetween('payment_date', [$dateFrom, $dateTo])
-                ->sum('amount'),
-            'bank_transfer_payments' => \App\Models\Payment::where('payment_method', 'bank_transfer')
-                ->whereBetween('payment_date', [$dateFrom, $dateTo])
-                ->sum('amount'),
+            'total_orders' => $orders->total(),
+            'total_revenue' => Order::whereBetween('ordered_at', [$dateFrom, $dateTo])->sum('final_price'),
+            'total_paid' => Order::where('payment_status', 'paid')
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+                ->sum('final_price'),
+            'total_pending' => Order::where('payment_status', 'pending')
+                ->whereBetween('ordered_at', [$dateFrom, $dateTo])
+                ->sum('final_price'),
         ];
 
-        // نمودار پرداخت‌های روزانه
-        $dailyPayments = \App\Models\Payment::selectRaw('DATE(payment_date) as date, SUM(amount) as total')
-            ->whereBetween('payment_date', [$dateFrom, $dateTo])
-            ->groupBy('date')
-            ->orderBy('date')
-            ->get();
-
-        $paymentMethods = ['cash', 'card', 'bank_transfer', 'check', 'other'];
-
-        return view('reports.payments', compact('payments', 'stats', 'dailyPayments', 'paymentMethods', 'dateFrom', 'dateTo'));
+        return view('reports.payments', compact('orders', 'stats', 'dateFrom', 'dateTo'));
     }
 
     /**
-     * 📤 خروجی Excel گزارش موجودی
+     * 📤 خروجی Excel
      */
     public function exportInventoryExcel(Request $request)
     {
         $query = CurrentInventory::with(['product.category', 'warehouse'])
-            ->where('quantity', '>', 0);
+            ->where('physical_quantity', '>', 0);
 
         if ($request->filled('warehouse_id')) {
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
         $inventory = $query->get();
-
         $filename = 'inventory_report_' . now()->format('Y-m-d_His') . '.csv';
 
         $headers = [
@@ -519,7 +482,6 @@ class ReportController extends Controller
         $callback = function() use ($inventory) {
             $file = fopen('php://output', 'w');
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-
             fputcsv($file, ['محصول', 'دسته‌بندی', 'انبار', 'موجودی', 'هزینه واحد', 'ارزش کل', 'حداقل موجودی']);
 
             foreach ($inventory as $item) {
@@ -527,90 +489,56 @@ class ReportController extends Controller
                     $item->product->name,
                     $item->product->category->name ?? 'N/A',
                     $item->warehouse->name,
-                    $item->quantity,
-                    $item->unit_cost,
-                    $item->quantity * $item->unit_cost,
-                    $item->product->minimum_stock_level,
+                    $item->physical_quantity,
+                    $item->average_cost,
+                    $item->total_value,
+                    $item->product->min_stock,
                 ]);
             }
-
             fclose($file);
         };
 
         return response()->stream($callback, 200, $headers);
     }
 
-    /**
-     * 📤 خروجی PDF گزارش فروش
-     */
     public function exportSalesPdf(Request $request)
     {
-        $dateFrom = $request->get('date_from', now()->subMonth()->format('Y-m-d'));
-        $dateTo = $request->get('date_to', now()->format('Y-m-d'));
-
-        $orders = Order::with(['customer', 'items.product'])
-            ->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('order_date', [$dateFrom, $dateTo])
-            ->orderBy('order_date', 'desc')
-            ->get();
-
-        $stats = [
-            'total_orders' => $orders->count(),
-            'total_revenue' => $orders->sum('total_amount'),
-            'total_paid' => $orders->sum('paid_amount'),
-        ];
-
-        // استفاده از پکیج PDF مانند DomPDF یا Snappy
-        // $pdf = PDF::loadView('reports.sales-pdf', compact('orders', 'stats', 'dateFrom', 'dateTo'));
-        // return $pdf->download('sales_report.pdf');
-
-        // برای این مثال، فقط یک پیام برمی‌گردانیم
         return back()->with('info', 'قابلیت خروجی PDF نیاز به نصب پکیج DomPDF دارد.');
     }
 
-    /**
-     * 🔧 متدهای کمکی (Helper Methods)
-     */
-
-    /**
-     * محاسبه ارزش کل موجودی
-     */
+    // متدهای کمکی
     private function calculateTotalInventoryValue()
     {
-        return CurrentInventory::sum(DB::raw('quantity * unit_cost'));
+        return CurrentInventory::sum('total_value');
     }
 
-    /**
-     * تعداد آیتم‌های با موجودی کم
-     */
     private function getLowStockCount()
     {
         return CurrentInventory::whereHas('product', function($q) {
-            $q->whereRaw('current_inventories.quantity <= products.minimum_stock_level');
+            $q->whereRaw('current_inventory.physical_quantity <= products.min_stock');
         })->count();
     }
 
-    /**
-     * داده‌های فروش هفتگی برای نمودار
-     */
     private function getWeeklySalesData()
     {
-        return Order::selectRaw('DATE(order_date) as date, SUM(total_amount) as total')
-            ->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
-            ->whereBetween('order_date', [now()->subDays(7), now()])
+        return Order::selectRaw('DATE(ordered_at) as date, SUM(final_price) as total')
+            ->whereIn('status', ['processing', 'shipped', 'delivered'])
+            ->whereBetween('ordered_at', [now()->subDays(7), now()])
             ->groupBy('date')
             ->orderBy('date')
             ->get();
     }
 
-    /**
-     * محصولات پرفروش
-     */
     private function getTopSellingProducts($limit = 10)
     {
-        return OrderItem::select('product_id', DB::raw('SUM(quantity) as total_quantity'))
+        // ✅ اصلاح: محاسبه صحیح
+        return OrderItem::select(
+            'product_id',
+            DB::raw('SUM(quantity) as total_quantity'),
+            DB::raw('SUM(unit_price * quantity) as total_revenue')
+        )
             ->whereHas('order', function($q) {
-                $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered']);
+                $q->whereIn('status', ['processing', 'shipped', 'delivered']);
             })
             ->with('product')
             ->groupBy('product_id')

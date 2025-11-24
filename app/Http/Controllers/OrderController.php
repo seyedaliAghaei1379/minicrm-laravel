@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Customer;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Services\OrderService;
@@ -11,6 +12,7 @@ use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 
 class OrderController extends Controller
 {
@@ -21,7 +23,6 @@ class OrderController extends Controller
     {
         $this->orderService = $orderService;
         $this->inventoryService = $inventoryService;
-//        $this->middleware('auth');
     }
 
     /**
@@ -38,7 +39,8 @@ class OrderController extends Controller
                 $q->where('order_number', 'like', "%{$search}%")
                     ->orWhereHas('customer', function ($cq) use ($search) {
                         $cq->where('name', 'like', "%{$search}%")
-                            ->orWhere('phone', 'like', "%{$search}%");
+                            ->orWhere('phone', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
                     });
             });
         }
@@ -72,13 +74,12 @@ class OrderController extends Controller
         $sortDir = $request->get('sort_dir', 'desc');
 
         // اعتبارسنجی ستون مرتب‌سازی
-        $allowedSorts = ['ordered_at', 'order_number', 'total_amount', 'status', 'created_at'];
+        $allowedSorts = ['ordered_at', 'order_number', 'final_price', 'status', 'created_at'];
         if (!in_array($sortBy, $allowedSorts)) {
             $sortBy = 'ordered_at';
         }
 
         $query->orderBy($sortBy, $sortDir);
-
 
         $orders = $query->paginate($request->get('per_page', 15));
 
@@ -88,14 +89,15 @@ class OrderController extends Controller
             'pending_orders' => Order::where('status', 'pending')->count(),
             'confirmed_orders' => Order::where('status', 'confirmed')->count(),
             'processing_orders' => Order::where('status', 'processing')->count(),
-            'completed_orders' => Order::where('status', 'delivered')->count(), // اصلاح شد
-            'total_revenue' => Order::whereIn('status', ['shipped', 'delivered']) // اصلاح شد
-            ->sum('final_price'), // اصلاح شد
+            'completed_orders' => Order::where('status', 'delivered')->count(),
+            'total_revenue' => Order::whereIn('status', ['shipped', 'delivered'])->sum('final_price'),
         ];
 
-        return view('orders.index', compact('orders', 'stats'));
-    }
+        $customers = Customer::where('status', 'active')->get();
+        $warehouses = Warehouse::where('status', 'active')->get();
 
+        return view('orders.index', compact('orders', 'stats', 'customers', 'warehouses'));
+    }
 
     /**
      * نمایش فرم ایجاد سفارش جدید
@@ -111,8 +113,6 @@ class OrderController extends Controller
             ->get();
 
         $products = Product::where('status', 'active')
-//            ->where('is_trackable', true) // Changed from 'track_inventory'
-//            ->with('unit')
             ->orderBy('name')
             ->get();
 
@@ -133,30 +133,85 @@ class OrderController extends Controller
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
-            'order_date' => 'required|date',
-            'delivery_date' => 'nullable|date|after_or_equal:order_date',
+            'payment_method' => 'nullable|string|max:50',
             'shipping_address' => 'nullable|string',
-            'discount_type' => 'nullable|in:fixed,percentage',
-            'discount_value' => 'nullable|numeric|min:0',
-            'tax_rate' => 'nullable|numeric|min:0|max:100',
-            'shipping_cost' => 'nullable|numeric|min:0',
+            'billing_address' => 'nullable|string',
             'notes' => 'nullable|string',
-
-            // آیتم‌های سفارش
+            'customer_notes' => 'nullable|string',
+            'tax' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'shipping_cost' => 'nullable|numeric|min:0',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.unit_price' => 'required|numeric|min:0',
-            'items.*.discount_type' => 'nullable|in:fixed,percentage',
-            'items.*.discount_value' => 'nullable|numeric|min:0',
-            'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
         ]);
 
         DB::beginTransaction();
 
         try {
-            // ایجاد سفارش با استفاده از OrderService
-            $order = $this->orderService->createOrder($validated);
+            // ایجاد سفارش
+            $order = new Order();
+            $order->order_number = Order::generateOrderNumber();
+            $order->customer_id = $validated['customer_id'];
+            $order->warehouse_id = $validated['warehouse_id'];
+            $order->ordered_at = now();
+            $order->status = 'pending';
+            $order->payment_status = 'pending';
+            $order->payment_method = $validated['payment_method'] ?? null;
+            $order->shipping_address = $validated['shipping_address'] ?? null;
+            $order->billing_address = $validated['billing_address'] ?? null;
+            $order->notes = $validated['notes'] ?? null;
+            $order->customer_notes = $validated['customer_notes'] ?? null;
+            $order->created_by = auth()->id();
+
+            // محاسبه subtotal از آیتم‌ها
+            $subtotal = 0;
+            foreach ($validated['items'] as $itemData) {
+                $subtotal += $itemData['quantity'] * $itemData['unit_price'];
+            }
+
+            $order->subtotal = $subtotal;
+            $order->total_price = $subtotal;
+            $order->discount = $validated['discount'] ?? 0;
+            $order->tax = $validated['tax'] ?? 0;
+            $order->shipping_cost = $validated['shipping_cost'] ?? 0;
+
+            // محاسبه مبلغ نهایی
+            $order->final_price = $subtotal - $order->discount + $order->tax + $order->shipping_cost;
+
+            $order->save();
+
+            // ایجاد آیتم‌های سفارش
+            foreach ($validated['items'] as $itemData) {
+                $orderItem = new OrderItem();
+                $orderItem->order_id = $order->id;
+                $orderItem->product_id = $itemData['product_id'];
+                $orderItem->quantity = $itemData['quantity'];
+                $orderItem->unit_price = $itemData['unit_price'];
+                $orderItem->total_price = $itemData['quantity'] * $itemData['unit_price'];
+
+                // محاسبه قیمت تمام شده
+                $product = Product::find($itemData['product_id']);
+                if ($product) {
+                    $orderItem->cost_price = $product->average_cost ?? 0;
+                    $orderItem->total_cost = $itemData['quantity'] * ($product->average_cost ?? 0);
+                    $orderItem->profit = $orderItem->total_price - $orderItem->total_cost;
+                    $orderItem->profit_margin = $orderItem->total_price > 0
+                        ? ($orderItem->profit / $orderItem->total_price) * 100
+                        : 0;
+                }
+
+                $orderItem->save();
+            }
+
+            // محاسبه مجدد سود کل سفارش
+            $order->total_cost = $order->items->sum('total_cost');
+            $order->gross_profit = $order->final_price - $order->total_cost;
+            $order->profit_margin = $order->final_price > 0
+                ? ($order->gross_profit / $order->final_price) * 100
+                : 0;
+            $order->save();
 
             DB::commit();
 
@@ -165,6 +220,8 @@ class OrderController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
+            Log::error('Error creating order: ' . $e->getMessage());
+            Log::error($e->getTraceAsString());
 
             return back()->withInput()
                 ->with('error', 'خطا در ایجاد سفارش: ' . $e->getMessage());
@@ -179,19 +236,11 @@ class OrderController extends Controller
         $order->load([
             'customer',
             'warehouse',
-            'user',
-            'items.product.unit',
-            'payments',
+            'creator',
+            'items.product'
         ]);
 
-        // محاسبه اطلاعات پرداخت
-        $paymentInfo = [
-            'total_paid' => $order->payments()->where('status', 'completed')->sum('amount'),
-            'remaining' => $order->total_amount - $order->payments()->where('status', 'completed')->sum('amount'),
-            'payment_status' => $this->getPaymentStatus($order),
-        ];
-
-        return view('orders.show', compact('order', 'paymentInfo'));
+        return view('orders.show', compact('order'));
     }
 
     /**
@@ -199,9 +248,9 @@ class OrderController extends Controller
      */
     public function edit(Order $order)
     {
-        // فقط سفارشات با وضعیت draft یا pending قابل ویرایش هستند
-        if (!in_array($order->status, ['draft', 'pending'])) {
-            return back()->with('error', 'این سفارش قابل ویرایش نیست.');
+        // فقط سفارشات با وضعیت pending قابل ویرایش هستند
+        if ($order->status !== 'pending') {
+            return back()->with('error', 'فقط سفارشات در انتظار تایید قابل ویرایش هستند.');
         }
 
         $order->load('items.product');
@@ -214,10 +263,7 @@ class OrderController extends Controller
             ->orderBy('name')
             ->get();
 
-
         $products = Product::where('status', 'active')
-            ->where('is_trackable', true) // Changed from 'track_inventory'
-            ->with('unit')
             ->orderBy('name')
             ->get();
 
@@ -230,30 +276,25 @@ class OrderController extends Controller
     public function update(Request $request, Order $order)
     {
         // بررسی امکان ویرایش
-        if (!in_array($order->status, ['draft', 'pending'])) {
-            return back()->with('error', 'این سفارش قابل ویرایش نیست.');
+        if ($order->status !== 'pending') {
+            return back()->with('error', 'فقط سفارشات در انتظار تایید قابل ویرایش هستند.');
         }
 
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
-            'order_date' => 'required|date',
-            'delivery_date' => 'nullable|date|after_or_equal:order_date',
+            'payment_method' => 'nullable|string|max:50',
             'shipping_address' => 'nullable|string',
-            'discount_type' => 'nullable|in:fixed,percentage',
-            'discount_value' => 'nullable|numeric|min:0',
-            'tax_rate' => 'nullable|numeric|min:0|max:100',
-            'shipping_cost' => 'nullable|numeric|min:0',
+            'billing_address' => 'nullable|string',
             'notes' => 'nullable|string',
-
-            // آیتم‌های سفارش
+            'customer_notes' => 'nullable|string',
+            'tax' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'shipping_cost' => 'nullable|numeric|min:0',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.unit_price' => 'required|numeric|min:0',
-            'items.*.discount_type' => 'nullable|in:fixed,percentage',
-            'items.*.discount_value' => 'nullable|numeric|min:0',
-            'items.*.tax_rate' => 'nullable|numeric|min:0|max:100',
         ]);
 
         DB::beginTransaction();
@@ -262,8 +303,60 @@ class OrderController extends Controller
             // حذف آیتم‌های قبلی
             $order->items()->delete();
 
-            // به‌روزرسانی سفارش
-            $order = $this->orderService->updateOrder($order, $validated);
+            // به‌روزرسانی اطلاعات سفارش
+            $order->customer_id = $validated['customer_id'];
+            $order->warehouse_id = $validated['warehouse_id'];
+            $order->payment_method = $validated['payment_method'] ?? null;
+            $order->shipping_address = $validated['shipping_address'] ?? null;
+            $order->billing_address = $validated['billing_address'] ?? null;
+            $order->notes = $validated['notes'] ?? null;
+            $order->customer_notes = $validated['customer_notes'] ?? null;
+            $order->discount = $validated['discount'] ?? 0;
+            $order->tax = $validated['tax'] ?? 0;
+            $order->shipping_cost = $validated['shipping_cost'] ?? 0;
+
+            // محاسبه subtotal از آیتم‌های جدید
+            $subtotal = 0;
+            foreach ($validated['items'] as $itemData) {
+                $subtotal += $itemData['quantity'] * $itemData['unit_price'];
+            }
+
+            $order->subtotal = $subtotal;
+            $order->total_price = $subtotal;
+            $order->final_price = $subtotal - $order->discount + $order->tax + $order->shipping_cost;
+
+            $order->save();
+
+            // ایجاد آیتم‌های جدید
+            foreach ($validated['items'] as $itemData) {
+                $orderItem = new OrderItem();
+                $orderItem->order_id = $order->id;
+                $orderItem->product_id = $itemData['product_id'];
+                $orderItem->quantity = $itemData['quantity'];
+                $orderItem->unit_price = $itemData['unit_price'];
+                $orderItem->total_price = $itemData['quantity'] * $itemData['unit_price'];
+
+                // محاسبه قیمت تمام شده
+                $product = Product::find($itemData['product_id']);
+                if ($product) {
+                    $orderItem->cost_price = $product->average_cost ?? 0;
+                    $orderItem->total_cost = $itemData['quantity'] * ($product->average_cost ?? 0);
+                    $orderItem->profit = $orderItem->total_price - $orderItem->total_cost;
+                    $orderItem->profit_margin = $orderItem->total_price > 0
+                        ? ($orderItem->profit / $orderItem->total_price) * 100
+                        : 0;
+                }
+
+                $orderItem->save();
+            }
+
+            // محاسبه مجدد سود کل سفارش
+            $order->total_cost = $order->items->sum('total_cost');
+            $order->gross_profit = $order->final_price - $order->total_cost;
+            $order->profit_margin = $order->final_price > 0
+                ? ($order->gross_profit / $order->final_price) * 100
+                : 0;
+            $order->save();
 
             DB::commit();
 
@@ -272,6 +365,7 @@ class OrderController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
+            Log::error('Error updating order: ' . $e->getMessage());
 
             return back()->withInput()
                 ->with('error', 'خطا در به‌روزرسانی سفارش: ' . $e->getMessage());
@@ -283,9 +377,9 @@ class OrderController extends Controller
      */
     public function destroy(Order $order)
     {
-        // فقط سفارشات draft و cancelled قابل حذف هستند
-        if (!in_array($order->status, ['draft', 'cancelled'])) {
-            return back()->with('error', 'فقط سفارشات پیش‌نویس یا لغو شده قابل حذف هستند.');
+        // فقط سفارشات pending قابل حذف هستند
+        if ($order->status !== 'pending') {
+            return back()->with('error', 'فقط سفارشات در انتظار تایید قابل حذف هستند.');
         }
 
         DB::beginTransaction();
@@ -301,13 +395,14 @@ class OrderController extends Controller
 
         } catch (\Exception $e) {
             DB::rollBack();
+            Log::error('Error deleting order: ' . $e->getMessage());
 
             return back()->with('error', 'خطا در حذف سفارش: ' . $e->getMessage());
         }
     }
 
     /**
-     * تایید سفارش (بررسی موجودی)
+     * تایید سفارش
      */
     public function confirm(Order $order)
     {
@@ -315,30 +410,21 @@ class OrderController extends Controller
             return back()->with('error', 'فقط سفارشات در انتظار قابل تایید هستند.');
         }
 
-        DB::beginTransaction();
-
         try {
-            $confirmed = $this->orderService->confirmOrder($order);
-
-            if (!$confirmed) {
-                DB::rollBack();
-                return back()->with('error', 'موجودی کافی برای تایید سفارش وجود ندارد.');
-            }
-
-            DB::commit();
+            $order->status = 'confirmed';
+            $order->save();
 
             return redirect()->route('orders.show', $order)
                 ->with('success', 'سفارش با موفقیت تایید شد.');
 
         } catch (\Exception $e) {
-            DB::rollBack();
-
+            Log::error('Error confirming order: ' . $e->getMessage());
             return back()->with('error', 'خطا در تایید سفارش: ' . $e->getMessage());
         }
     }
 
     /**
-     * پردازش سفارش (کاهش موجودی)
+     * پردازش سفارش
      */
     public function process(Order $order)
     {
@@ -346,45 +432,16 @@ class OrderController extends Controller
             return back()->with('error', 'فقط سفارشات تایید شده قابل پردازش هستند.');
         }
 
-        DB::beginTransaction();
-
         try {
-            $processed = $this->orderService->processOrder($order);
-
-            if (!$processed) {
-                DB::rollBack();
-                return back()->with('error', 'خطا در پردازش سفارش. موجودی کافی نیست.');
-            }
-
-            DB::commit();
+            $order->status = 'processing';
+            $order->save();
 
             return redirect()->route('orders.show', $order)
-                ->with('success', 'سفارش با موفقیت پردازش شد و موجودی کاهش یافت.');
+                ->with('success', 'سفارش در حال پردازش است.');
 
         } catch (\Exception $e) {
-            DB::rollBack();
-
+            Log::error('Error processing order: ' . $e->getMessage());
             return back()->with('error', 'خطا در پردازش سفارش: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * تکمیل سفارش
-     */
-    public function complete(Order $order)
-    {
-        if ($order->status !== 'processing') {
-            return back()->with('error', 'فقط سفارشات در حال پردازش قابل تکمیل هستند.');
-        }
-
-        try {
-            $this->orderService->completeOrder($order);
-
-            return redirect()->route('orders.show', $order)
-                ->with('success', 'سفارش با موفقیت تکمیل شد.');
-
-        } catch (\Exception $e) {
-            return back()->with('error', 'خطا در تکمیل سفارش: ' . $e->getMessage());
         }
     }
 
@@ -393,22 +450,20 @@ class OrderController extends Controller
      */
     public function deliver(Order $order)
     {
-        if (!in_array($order->status, ['completed', 'processing'])) {
+        if (!in_array($order->status, ['processing', 'confirmed'])) {
             return back()->with('error', 'این سفارش قابل تحویل نیست.');
         }
 
-        $validated = request()->validate([
-            'delivery_date' => 'required|date',
-            'delivery_notes' => 'nullable|string',
-        ]);
-
         try {
-            $this->orderService->deliverOrder($order, $validated);
+            $order->status = 'delivered';
+            $order->delivered_at = now();
+            $order->save();
 
             return redirect()->route('orders.show', $order)
                 ->with('success', 'سفارش با موفقیت تحویل داده شد.');
 
         } catch (\Exception $e) {
+            Log::error('Error delivering order: ' . $e->getMessage());
             return back()->with('error', 'خطا در ثبت تحویل: ' . $e->getMessage());
         }
     }
@@ -418,7 +473,7 @@ class OrderController extends Controller
      */
     public function cancel(Request $request, Order $order)
     {
-        if (in_array($order->status, ['completed', 'delivered', 'cancelled'])) {
+        if (in_array($order->status, ['delivered', 'cancelled'])) {
             return back()->with('error', 'این سفارش قابل لغو نیست.');
         }
 
@@ -426,24 +481,17 @@ class OrderController extends Controller
             'cancellation_reason' => 'required|string',
         ]);
 
-        DB::beginTransaction();
-
         try {
-            $cancelled = $this->orderService->cancelOrder($order, $validated['cancellation_reason']);
-
-            if (!$cancelled) {
-                DB::rollBack();
-                return back()->with('error', 'خطا در لغو سفارش.');
-            }
-
-            DB::commit();
+            $order->status = 'cancelled';
+            $order->notes = ($order->notes ? $order->notes . "\n" : '') .
+                'علت لغو: ' . $validated['cancellation_reason'];
+            $order->save();
 
             return redirect()->route('orders.show', $order)
                 ->with('success', 'سفارش با موفقیت لغو شد.');
 
         } catch (\Exception $e) {
-            DB::rollBack();
-
+            Log::error('Error cancelling order: ' . $e->getMessage());
             return back()->with('error', 'خطا در لغو سفارش: ' . $e->getMessage());
         }
     }
@@ -456,236 +504,10 @@ class OrderController extends Controller
         $order->load([
             'customer',
             'warehouse',
-            'items.product.unit',
+            'items.product',
         ]);
 
         return view('orders.invoice', compact('order'));
-    }
-
-    /**
-     * دانلود PDF فاکتور
-     */
-    public function downloadInvoice(Order $order)
-    {
-        // این متد بعداً با استفاده از کتابخانه PDF پیاده‌سازی می‌شود
-        // فعلاً فقط یک placeholder است
-
-        return back()->with('info', 'قابلیت دانلود PDF به زودی اضافه می‌شود.');
-    }
-
-    /**
-     * نمایش صورتحساب سفارش
-     */
-    public function billing(Order $order)
-    {
-        $order->load(['customer', 'payments']);
-
-        $paymentInfo = [
-            'total_amount' => $order->total_amount,
-            'total_paid' => $order->payments()->where('status', 'completed')->sum('amount'),
-            'remaining' => $order->total_amount - $order->payments()->where('status', 'completed')->sum('amount'),
-            'payment_status' => $this->getPaymentStatus($order),
-        ];
-
-        return view('orders.billing', compact('order', 'paymentInfo'));
-    }
-
-    /**
-     * ثبت پرداخت برای سفارش
-     */
-    public function addPayment(Request $request, Order $order)
-    {
-        $validated = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|in:cash,card,transfer,check,other',
-            'payment_date' => 'required|date',
-            'reference_number' => 'nullable|string|max:100',
-            'notes' => 'nullable|string',
-        ]);
-
-        DB::beginTransaction();
-
-        try {
-            $payment = $order->payments()->create([
-                'amount' => $validated['amount'],
-                'payment_method' => $validated['payment_method'],
-                'payment_date' => $validated['payment_date'],
-                'reference_number' => $validated['reference_number'] ?? null,
-                'notes' => $validated['notes'] ?? null,
-                'status' => 'completed',
-                'user_id' => Auth::id(),
-            ]);
-
-            // به‌روزرسانی وضعیت پرداخت سفارش
-            $totalPaid = $order->payments()->where('status', 'completed')->sum('amount');
-
-            if ($totalPaid >= $order->total_amount) {
-                $order->update(['payment_status' => 'paid']);
-            } elseif ($totalPaid > 0) {
-                $order->update(['payment_status' => 'partial']);
-            }
-
-            DB::commit();
-
-            return back()->with('success', 'پرداخت با موفقیت ثبت شد.');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->withInput()
-                ->with('error', 'خطا در ثبت پرداخت: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * گزارش سود سفارش
-     */
-    public function profitReport(Order $order)
-    {
-        if (!in_array($order->status, ['completed', 'delivered'])) {
-            return back()->with('error', 'گزارش سود فقط برای سفارشات تکمیل شده در دسترس است.');
-        }
-
-        $order->load('items.product');
-
-        $profitData = [
-            'total_cost' => $order->total_cost,
-            'total_revenue' => $order->total_amount,
-            'gross_profit' => $order->gross_profit,
-            'profit_margin' => $order->profit_margin,
-            'items' => $order->items->map(function ($item) {
-                return [
-                    'product_name' => $item->product->name,
-                    'quantity' => $item->quantity,
-                    'unit_cost' => $item->unit_cost,
-                    'unit_price' => $item->unit_price,
-                    'total_cost' => $item->total_cost,
-                    'subtotal' => $item->subtotal,
-                    'profit' => $item->subtotal - $item->total_cost,
-                    'profit_margin' => $item->subtotal > 0
-                        ? (($item->subtotal - $item->total_cost) / $item->subtotal) * 100
-                        : 0,
-                ];
-            }),
-        ];
-
-        return view('orders.profit-report', compact('order', 'profitData'));
-    }
-
-    /**
-     * بررسی موجودی برای سفارش
-     */
-    public function checkStock(Order $order)
-    {
-        $stockStatus = [];
-
-        foreach ($order->items as $item) {
-            $available = $item->product->isAvailable($item->quantity, $order->warehouse_id);
-            $currentStock = $item->product->getWarehouseStock($order->warehouse_id);
-
-            $stockStatus[] = [
-                'product' => $item->product,
-                'required' => $item->quantity,
-                'available' => $currentStock,
-                'is_sufficient' => $available,
-                'shortage' => max(0, $item->quantity - $currentStock),
-            ];
-        }
-
-        return view('orders.stock-check', compact('order', 'stockStatus'));
-    }
-
-    /**
-     * کلون (کپی) سفارش
-     */
-    public function duplicate(Order $order)
-    {
-        DB::beginTransaction();
-
-        try {
-            $newOrder = $order->replicate();
-            $newOrder->order_number = Order::generateOrderNumber();
-            $newOrder->order_date = now();
-            $newOrder->status = 'draft';
-            $newOrder->payment_status = 'unpaid';
-            $newOrder->user_id = Auth::id();
-            $newOrder->save();
-
-            // کپی آیتم‌ها
-            foreach ($order->items as $item) {
-                $newItem = $item->replicate();
-                $newItem->order_id = $newOrder->id;
-                $newItem->save();
-            }
-
-            // محاسبه مجدد مبالغ
-            $this->orderService->recalculateOrderTotals($newOrder);
-
-            DB::commit();
-
-            return redirect()->route('orders.edit', $newOrder)
-                ->with('success', 'سفارش با موفقیت کپی شد.');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return back()->with('error', 'خطا در کپی سفارش: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * تاریخچه تغییرات سفارش
-     */
-    public function history(Order $order)
-    {
-        $history = $order->auditLogs()
-            ->with('user')
-            ->orderBy('created_at', 'desc')
-            ->paginate(20);
-
-        return view('orders.history', compact('order', 'history'));
-    }
-
-    /**
-     * Export سفارشات
-     */
-    public function export(Request $request)
-    {
-        // این متد بعداً با استفاده از Laravel Excel پیاده‌سازی می‌شود
-
-        return back()->with('info', 'قابلیت Export به زودی اضافه می‌شود.');
-    }
-
-    /**
-     * دریافت وضعیت پرداخت سفارش
-     */
-    protected function getPaymentStatus(Order $order)
-    {
-        $totalPaid = $order->payments()->where('status', 'completed')->sum('amount');
-
-        if ($totalPaid >= $order->total_amount) {
-            return 'paid';
-        } elseif ($totalPaid > 0) {
-            return 'partial';
-        }
-
-        return 'unpaid';
-    }
-
-    /**
-     * API: دریافت اطلاعات سفارش (JSON)
-     */
-    public function getOrderInfo(Request $request)
-    {
-        $order = Order::where('order_number', $request->order_number)
-            ->with(['customer', 'items.product', 'warehouse'])
-            ->first();
-
-        if (!$order) {
-            return response()->json(['error' => 'سفارش یافت نشد'], 404);
-        }
-
-        return response()->json($order);
     }
 
     /**
@@ -701,7 +523,7 @@ class OrderController extends Controller
             })
             ->with('customer')
             ->limit(10)
-            ->get(['id', 'order_number', 'customer_id', 'status', 'total_amount']);
+            ->get(['id', 'order_number', 'customer_id', 'status', 'final_price']);
 
         return response()->json($orders);
     }

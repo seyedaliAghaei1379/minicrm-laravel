@@ -126,7 +126,7 @@
                                         </div>
                                         <div>
                                             <p class="text-sm font-medium text-gray-800">#{{ $order->order_number }}</p>
-                                            <p class="text-xs text-gray-500">{{ $order->customer->name }}</p>
+{{--                                            <p class="text-xs text-gray-500">{{ $order->customer->name }}</p>--}}
                                         </div>
                                     </div>
                                     <div class="text-left">

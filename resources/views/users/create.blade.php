@@ -13,24 +13,24 @@
         </div>
 
         <!-- فرم -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+        <div class="bg-white  rounded-xl shadow-lg p-6">
             <form action="{{ route('users.store') }}" method="POST">
                 @csrf
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- نام -->
                     <div>
-                        <label for="name" class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">نام</label>
+                        <label for="name" class="block text-sm font-medium mb-2 text-gray-700 ">نام</label>
                         <input type="text" name="name" id="name" value="{{ old('name') }}" required
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('name') border-red-500 @enderror">
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('name') border-red-500 @enderror">
                         @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <!-- ایمیل -->
                     <div>
-                        <label for="email" class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">ایمیل</label>
+                        <label for="email" class="block text-sm font-medium mb-2 text-gray-700 ">ایمیل</label>
                         <input type="email" name="email" id="email" value="{{ old('email') }}" required
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('email') border-red-500 @enderror">
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('email') border-red-500 @enderror">
                         @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
@@ -38,29 +38,29 @@
                 <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- رمز عبور -->
                     <div>
-                        <label for="password" class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">رمز عبور</label>
+                        <label for="password" class="block text-sm font-medium mb-2 text-gray-700 ">رمز عبور</label>
                         <input type="password" name="password" id="password" required
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('password') border-red-500 @enderror">
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('password') border-red-500 @enderror">
                         @error('password') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <!-- تکرار رمز -->
                     <div>
-                        <label for="password_confirmation" class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">تکرار رمز عبور</label>
+                        <label for="password_confirmation" class="block text-sm font-medium mb-2 text-gray-700 ">تکرار رمز عبور</label>
                         <input type="password" name="password_confirmation" id="password_confirmation" required
-                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                               class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white">
                     </div>
                 </div>
 
                 <!-- نقش‌ها -->
                 <div class="mt-6">
-                    <label class="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">نقش‌ها</label>
+                    <label class="block text-sm font-medium mb-2 text-gray-700 ">نقش‌ها</label>
                     <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
                         @foreach($roles as $role)
-                            <label class="flex items-center gap-2 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 transition-all">
+                            <label class="flex items-center gap-2 p-3 bg-gray-50  rounded-lg cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 transition-all">
                                 <input type="checkbox" name="roles[]" value="{{ $role->id }}"
                                        class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-                                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                <span class="text-sm font-medium text-gray-700 ">
                                     {{ $role->display_name ?? $role->name }}
                                 </span>
                             </label>

@@ -15,7 +15,7 @@
         </div>
 
         <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8">
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <!-- بخش اصلی -->
@@ -52,19 +52,19 @@
                                 <div class="space-y-4 text-sm">
                                     @if($supplier->email)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">ایمیل:</label>
+                                            <label class="font-medium text-gray-700 ">ایمیل:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->email }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->phone)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">تلفن:</label>
+                                            <label class="font-medium text-gray-700 ">تلفن:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->phone }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->website)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">وبسایت:</label>
+                                            <label class="font-medium text-gray-700 ">وبسایت:</label>
                                             <a href="{{ $supplier->website }}" target="_blank" class="text-indigo-600 hover:text-indigo-800 underline mt-1 block">
                                                 {{ $supplier->website }}
                                             </a>
@@ -81,25 +81,25 @@
                                 <div class="space-y-4 text-sm">
                                     @if($supplier->address)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">آدرس:</label>
+                                            <label class="font-medium text-gray-700 ">آدرس:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->address }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->city)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">شهر:</label>
+                                            <label class="font-medium text-gray-700 ">شهر:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->city }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->country)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">کشور:</label>
+                                            <label class="font-medium text-gray-700 ">کشور:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->country }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->postal_code)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">کد پستی:</label>
+                                            <label class="font-medium text-gray-700 ">کد پستی:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->postal_code }}</p>
                                         </div>
                                     @endif
@@ -113,20 +113,20 @@
                                 </h3>
                                 <div class="space-y-4 text-sm">
                                     <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">مانده حساب:</label>
+                                        <label class="font-medium text-gray-700 ">مانده حساب:</label>
                                         <p class="text-xl font-bold mt-1 {{ $supplier->balance >= 0 ? 'text-green-600' : 'text-red-600' }}">
                                             {{ number_format($supplier->balance) }} تومان
                                         </p>
                                     </div>
                                     @if($supplier->tax_number)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">شماره مالیاتی:</label>
+                                            <label class="font-medium text-gray-700 ">شماره مالیاتی:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->tax_number }}</p>
                                         </div>
                                     @endif
                                     @if($supplier->payment_terms)
                                         <div>
-                                            <label class="font-medium text-gray-700 dark:text-gray-300">شرایط پرداخت:</label>
+                                            <label class="font-medium text-gray-700 ">شرایط پرداخت:</label>
                                             <p class="text-gray-900 dark:text-white mt-1">{{ $supplier->payment_terms }}</p>
                                         </div>
                                     @endif
@@ -140,11 +140,11 @@
                                 </h3>
                                 <div class="space-y-4 text-sm">
                                     <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">تاریخ ایجاد:</label>
+                                        <label class="font-medium text-gray-700 ">تاریخ ایجاد:</label>
                                         <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($supplier->created_at)</p>
                                     </div>
                                     <div>
-                                        <label class="font-medium text-gray-700 dark:text-gray-300">آخرین ویرایش:</label>
+                                        <label class="font-medium text-gray-700 ">آخرین ویرایش:</label>
                                         <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($supplier->updated_at)</p>
                                     </div>
                                 </div>
@@ -157,7 +157,7 @@
                                 <h3 class="text-lg font-semibold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2">
                                     توضیحات
                                 </h3>
-                                <p class="text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">{{ $supplier->notes }}</p>
+                                <p class="text-gray-700  whitespace-pre-line leading-relaxed">{{ $supplier->notes }}</p>
                             </div>
                         @endif
 
@@ -185,7 +185,7 @@
                                                         {{ $product->name }}
                                                     </a>
                                                 </td>
-                                                <td class="px-4 py-3 font-mono text-gray-700 dark:text-gray-300">{{ $product->sku }}</td>
+                                                <td class="px-4 py-3 font-mono text-gray-700 ">{{ $product->sku }}</td>
                                                 <td class="px-4 py-3 text-green-600 font-medium">{{ number_format($product->price) }} تومان</td>
                                                 <td class="px-4 py-3">
                                                     <span class="bg-{{ $product->stock_status_color }}-100 text-{{ $product->stock_status_color }}-800 text-xs px-2.5 py-1 rounded-full shadow-sm dark:bg-{{ $product->stock_status_color }}-900 dark:text-{{ $product->stock_status_color }}-300">
@@ -232,15 +232,15 @@
                             </h3>
                             <div class="space-y-3 text-sm">
                                 <div class="flex justify-between">
-                                    <span class="text-gray-700 dark:text-gray-300">تعداد محصولات:</span>
+                                    <span class="text-gray-700 ">تعداد محصولات:</span>
                                     <span class="font-bold text-blue-700 dark:text-blue-300">{{ $supplier->products_count }}</span>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span class="text-gray-700 dark:text-gray-300">مجموع ارزش موجودی:</span>
+                                    <span class="text-gray-700 ">مجموع ارزش موجودی:</span>
                                     <span class="font-bold text-green-600">{{ number_format($supplier->total_products_value) }} تومان</span>
                                 </div>
                                 <div class="flex justify-between">
-                                    <span class="text-gray-700 dark:text-gray-300">مانده حساب:</span>
+                                    <span class="text-gray-700 ">مانده حساب:</span>
                                     <span class="font-bold {{ $supplier->balance >= 0 ? 'text-green-600' : 'text-red-600' }}">
                                     {{ number_format($supplier->balance) }} تومان
                                 </span>

@@ -24,7 +24,7 @@
         </div>
 
         <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <!-- اطلاعات کاربر -->
@@ -34,15 +34,15 @@
                         </h3>
                         <div class="space-y-5 text-sm">
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">شناسه:</label>
+                                <label class="font-medium text-gray-700 ">شناسه:</label>
                                 <p class="text-gray-900 dark:text-white mt-1 font-mono">#{{ str_pad($user->id, 5, '0', STR_PAD_LEFT) }}</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">نام:</label>
+                                <label class="font-medium text-gray-700 ">نام:</label>
                                 <p class="text-lg font-bold text-gray-900 dark:text-white mt-1">{{ $user->name }}</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">ایمیل:</label>
+                                <label class="font-medium text-gray-700 ">ایمیل:</label>
                                 <p class="text-gray-900 dark:text-white mt-1 flex items-center gap-2">
                                     {{ $user->email }}
                                     @if($user->email_verified_at)
@@ -53,7 +53,7 @@
                                 </p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">نقش‌ها:</label>
+                                <label class="font-medium text-gray-700 ">نقش‌ها:</label>
                                 <div class="mt-1 flex gap-1 flex-wrap">
                                     @forelse($user->roles as $role)
                                         @php
@@ -81,15 +81,15 @@
                         </h3>
                         <div class="space-y-5 text-sm">
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">تاریخ ایجاد:</label>
+                                <label class="font-medium text-gray-700 ">تاریخ ایجاد:</label>
                                 <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($user->created_at)</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">آخرین بروزرسانی:</label>
+                                <label class="font-medium text-gray-700 ">آخرین بروزرسانی:</label>
                                 <p class="text-gray-900 dark:text-white mt-1">@jalaliDateTime($user->updated_at)</p>
                             </div>
                             <div>
-                                <label class="font-medium text-gray-700 dark:text-gray-300">وضعیت ایمیل:</label>
+                                <label class="font-medium text-gray-700 ">وضعیت ایمیل:</label>
                                 <div class="mt-1">
                                     @if($user->email_verified_at)
                                         <span class="bg-green-100 text-green-800 px-3 py-1.5 rounded-full text-xs font-medium shadow-sm dark:bg-green-900 dark:text-green-300">

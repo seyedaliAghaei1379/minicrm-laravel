@@ -191,18 +191,33 @@ Route::middleware(['auth'])->group(function () {
 
     // مدیریت بچ‌ها
 
+    // Inventory Batches Routes
     Route::prefix('inventories-batches')->name('inventories-batches.')->group(function () {
+        // Custom routes (باید قبل از resource باشند)
+        Route::get('expiring', [InventoryBatchController::class, 'expiring'])
+            ->name('expiring');
+        Route::get('expired', [InventoryBatchController::class, 'expired'])
+            ->name('expired');
+        Route::get('low-stock', [InventoryBatchController::class, 'lowStock'])
+            ->name('low-stock');
+
+        // Batch specific routes
         Route::get('{batch}/details', [InventoryBatchController::class, 'details'])
             ->name('details');
         Route::post('{batch}/adjust', [InventoryBatchController::class, 'adjust'])
             ->name('adjust');
-        Route::get('expiring', [InventoryBatchController::class, 'expiring'])
-            ->name('expiring');
-        Route::get('low-stock', [InventoryBatchController::class, 'lowStock'])
-            ->name('low-stock');
+        Route::post('{batch}/mark-as-waste', [InventoryBatchController::class, 'markAsWaste'])
+            ->name('mark-as-waste');
+
+        // Product and Warehouse specific batches
+        Route::get('product/{product}', [InventoryBatchController::class, 'productBatches'])
+            ->name('product-batches');
+        Route::get('warehouse/{warehouse}', [InventoryBatchController::class, 'warehouseBatches'])
+            ->name('warehouse-batches');
     });
-    Route::resource('inventories-batches', InventoryBatchController::class)
-        ->except(['create', 'edit']);
+
+// Resource routes
+    Route::resource('inventories-batches', InventoryBatchController::class);
 
     // -------------------------------------
     // 🔄 تراکنش‌های انبار (Warehouse Transactions)
@@ -278,6 +293,7 @@ Route::middleware(['auth'])->group(function () {
     // -------------------------------------
     Route::prefix('reports')->name('reports.')->group(function () {
         // گزارش موجودی
+        Route::get('/', [ReportController::class, 'index'])->name('inventories');
         Route::get('/inventories', [ReportController::class, 'inventoryReport'])->name('inventories');
         Route::get('/inventories/export-excel', [ReportController::class, 'exportInventoryExcel'])->name('inventories.export-excel');
 

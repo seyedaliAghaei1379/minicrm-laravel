@@ -75,18 +75,18 @@
         </div>
 
         <!-- فرم فیلتر و جستجو -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+        <div class="bg-white  rounded-xl shadow-lg p-6">
             <form action="{{ route('suppliers.index') }}" method="GET" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <input type="text" name="search"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                                placeholder="جستجو نام، شرکت، ایمیل یا تلفن..."
                                value="{{ request('search') }}">
                     </div>
                     <div>
                         <select name="status"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white">
                             <option value="">همه وضعیت‌ها</option>
                             <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>فعال</option>
                             <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
@@ -107,18 +107,18 @@
         </div>
 
         <!-- جدول تأمین‌کنندگان -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full table-auto">
                     <thead>
-                    <tr class="bg-gray-200 dark:bg-gray-700">
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">#</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">تأمین‌کننده</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">تماس</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">محصولات</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">مانده حساب</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">وضعیت</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عملیات</th>
+                    <tr class="bg-gray-200 ">
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">#</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">تأمین‌کننده</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">تماس</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">محصولات</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">مانده حساب</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">وضعیت</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عملیات</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
@@ -138,13 +138,13 @@
                             </td>
                             <td class="px-4 py-3 text-sm">
                                 @if($supplier->phone)
-                                    <div class="flex items-center gap-1 text-gray-600 dark:text-gray-300">
+                                    <div class="flex items-center gap-1 text-gray-600 ">
                                         <i class="fas fa-phone text-xs"></i>
                                         {{ $supplier->phone }}
                                     </div>
                                 @endif
                                 @if($supplier->email)
-                                    <div class="flex items-center gap-1 text-gray-600 dark:text-gray-300">
+                                    <div class="flex items-center gap-1 text-gray-600 ">
                                         <i class="fas fa-envelope text-xs"></i>
                                         {{ $supplier->email }}
                                     </div>

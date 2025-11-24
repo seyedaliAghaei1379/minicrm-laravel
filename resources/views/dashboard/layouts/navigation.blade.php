@@ -1,4 +1,4 @@
-<nav dir="rtl" class="bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
+<nav dir="rtl" class="bg-white  border-b border-gray-100 dark:border-gray-700">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
 
@@ -50,7 +50,7 @@
             <div class="flex items-center">
                 <!-- نام کاربر و خروج -->
                 @auth
-                    <span class="text-gray-700 dark:text-gray-300 text-sm me-4">
+                    <span class="text-gray-700  text-sm me-4">
                         {{ Auth::user()->name }}
                     </span>
                     <form method="POST" action="{{ route('logout') }}">

@@ -15,7 +15,7 @@
         </div>
 
         <!-- کارت اصلی -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="p-6 md:p-8 space-y-6">
                 <!-- اطلاعات محصول -->
                 <div class="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-5 rounded-xl shadow-md">
@@ -50,11 +50,11 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <!-- موجودی -->
                         <div>
-                            <label for="quantity" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="quantity" class="block text-sm font-medium text-gray-700  mb-2">
                                 موجودی فعلی <span class="text-red-500">*</span>
                             </label>
                             <input type="number"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('quantity') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('quantity') border-red-500 @enderror"
                                    id="quantity" name="quantity" value="{{ old('quantity', $inventory->quantity) }}"
                                    min="0" required>
                             @error('quantity')
@@ -64,11 +64,11 @@
 
                         <!-- حداقل موجودی -->
                         <div>
-                            <label for="min_stock" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="min_stock" class="block text-sm font-medium text-gray-700  mb-2">
                                 حداقل موجودی هشدار <span class="text-red-500">*</span>
                             </label>
                             <input type="number"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('min_stock') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('min_stock') border-red-500 @enderror"
                                    id="min_stock" name="min_stock" value="{{ old('min_stock', $inventory->min_stock) }}"
                                    min="0" required>
                             @error('min_stock')
@@ -78,11 +78,11 @@
 
                         <!-- حداکثر موجودی -->
                         <div>
-                            <label for="max_stock" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="max_stock" class="block text-sm font-medium text-gray-700  mb-2">
                                 حداکثر موجودی <span class="text-red-500">*</span>
                             </label>
                             <input type="number"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('max_stock') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('max_stock') border-red-500 @enderror"
                                    id="max_stock" name="max_stock" value="{{ old('max_stock', $inventory->max_stock) }}"
                                    min="1" required>
                             @error('max_stock')
@@ -92,11 +92,11 @@
 
                         <!-- مکان -->
                         <div>
-                            <label for="location" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="location" class="block text-sm font-medium text-gray-700  mb-2">
                                 مکان نگهداری <span class="text-red-500">*</span>
                             </label>
                             <select name="location"
-                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('location') border-red-500 @enderror"
+                                    class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('location') border-red-500 @enderror"
                                     required>
                                 <option value="">انتخاب مکان</option>
                                 @foreach($locations as $location)
@@ -112,11 +112,11 @@
 
                         <!-- قیمت تمام شده -->
                         <div>
-                            <label for="cost_price" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="cost_price" class="block text-sm font-medium text-gray-700  mb-2">
                                 قیمت تمام شده (تومان)
                             </label>
                             <input type="number" step="0.01"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('cost_price') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('cost_price') border-red-500 @enderror"
                                    id="cost_price" name="cost_price" value="{{ old('cost_price', $inventory->cost_price) }}"
                                    min="0">
                             @error('cost_price')
@@ -126,11 +126,11 @@
 
                         <!-- شماره بچ -->
                         <div>
-                            <label for="batch_number" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <label for="batch_number" class="block text-sm font-medium text-gray-700  mb-2">
                                 شماره بچ
                             </label>
                             <input type="text"
-                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('batch_number') border-red-500 @enderror"
+                                   class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('batch_number') border-red-500 @enderror"
                                    id="batch_number" name="batch_number" value="{{ old('batch_number', $inventory->batch_number) }}">
                             @error('batch_number')
                             <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -148,9 +148,9 @@
 
                         <!-- توضیحات -->
                         <div class="md:col-span-2">
-                            <label for="notes" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">توضیحات</label>
+                            <label for="notes" class="block text-sm font-medium text-gray-700  mb-2">توضیحات</label>
                             <textarea name="notes"
-                                      class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white @error('notes') border-red-500 @enderror"
+                                      class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white @error('notes') border-red-500 @enderror"
                                       rows="4"
                                       placeholder="توضیحات مربوط به موجودی...">{{ old('notes', $inventory->notes) }}</textarea>
                             @error('notes')
@@ -186,7 +186,7 @@
                             </h4>
                             <div class="flex gap-3">
                                 <input type="number" name="quantity"
-                                       class="flex-1 px-4 py-2.5 border border-green-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 dark:bg-gray-700 dark:border-green-600 dark:text-white"
+                                       class="flex-1 px-4 py-2.5 border border-green-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500  dark:border-green-600 dark:text-white"
                                        min="1" value="1" required>
                                 <button type="submit"
                                         class="bg-green-500 hover:bg-green-600 text-white font-bold py-2.5 px-6 rounded-lg transition-all shadow-md hover:shadow-lg">
@@ -203,7 +203,7 @@
                             </h4>
                             <div class="flex gap-3">
                                 <input type="number" name="quantity"
-                                       class="flex-1 px-4 py-2.5 border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 dark:bg-gray-700 dark:border-red-600 dark:text-white"
+                                       class="flex-1 px-4 py-2.5 border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500  dark:border-red-600 dark:text-white"
                                        min="1" max="{{ $inventory->quantity }}" value="1" required>
                                 <button type="submit"
                                         class="bg-red-500 hover:bg-red-600 text-white font-bold py-2.5 px-6 rounded-lg transition-all shadow-md hover:shadow-lg">

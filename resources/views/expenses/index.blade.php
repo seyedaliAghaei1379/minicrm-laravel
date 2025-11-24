@@ -56,18 +56,18 @@
         </div>
 
         <!-- فرم فیلتر و جستجو -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+        <div class="bg-white  rounded-xl shadow-lg p-6">
             <form action="{{ route('expenses.index') }}" method="GET" class="space-y-4">
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div>
                         <input type="text" name="search"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                                placeholder="جستجو عنوان یا توضیحات..."
                                value="{{ request('search') }}">
                     </div>
                     <div>
                         <select name="category"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white">
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white">
                             <option value="">همه دسته‌بندی‌ها</option>
                             @foreach($categories as $cat)
                                 <option value="{{ $cat }}" {{ request('category') == $cat ? 'selected' : '' }}>
@@ -78,12 +78,12 @@
                     </div>
                     <div>
                         <input type="date" name="start_date"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                                value="{{ request('start_date') }}">
                     </div>
                     <div>
                         <input type="date" name="end_date"
-                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                               class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500  dark:border-gray-600 dark:text-white"
                                value="{{ request('end_date') }}">
                     </div>
                 </div>
@@ -101,17 +101,17 @@
         </div>
 
         <!-- جدول هزینه‌ها -->
-        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <div class="bg-white  rounded-xl shadow-lg overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full table-auto">
                     <thead>
-                    <tr class="bg-gray-200 dark:bg-gray-700">
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">#</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عنوان</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">مبلغ</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">دسته‌بندی</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">تاریخ</th>
-                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 dark:text-gray-300">عملیات</th>
+                    <tr class="bg-gray-200 ">
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">#</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عنوان</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">مبلغ</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">دسته‌بندی</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">تاریخ</th>
+                        <th class="px-4 py-3 text-right text-sm font-semibold text-gray-700 ">عملیات</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
