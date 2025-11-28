@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\WarehouseTransaction;
 use App\Models\Product;
 use App\Models\Warehouse;
-use App\Models\InventoryBatch;
-use App\Models\Order;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -16,58 +14,6 @@ class WarehouseTransactionController extends Controller
     /**
      * 📋 نمایش لیست تمام تراکنش‌ها
      */
-//    public function index(Request $request)
-//    {
-//        $query = WarehouseTransaction::with(['warehouse', 'product', 'batches']);
-//
-//        // فیلتر نوع
-//        if ($request->filled('transaction_type')) {
-//            $query->where('transaction_type', $request->type);
-//        }
-//
-//        // فیلتر انبار
-//        if ($request->filled('warehouse_id')) {
-//            $query->where('warehouse_id', $request->warehouse_id);
-//        }
-//
-//        // فیلتر محصول
-//        if ($request->filled('product_id')) {
-//            $query->where('product_id', $request->product_id);
-//        }
-//
-//        // فیلتر بچ
-//        if ($request->filled('batch_id')) {
-//            $query->whereHas('batches', function($q) use ($request) {
-//                $q->where('batch_id', $request->batch_id);
-//            });
-//        }
-//
-//        // فیلتر سفارش
-//        if ($request->filled('order_id')) {
-//            $query->where('order_id', $request->order_id);
-//        }
-//
-//        // فیلتر تاریخ
-//        if ($request->filled('from_date')) {
-//            $query->whereDate('transaction_date', '>=', $request->from_date);
-//        }
-//        if ($request->filled('to_date')) {
-//            $query->whereDate('transaction_date', '<=', $request->to_date);
-//        }
-//
-//        // فیلتر وضعیت
-//        if ($request->filled('status')) {
-//            $query->where('status', $request->status);
-//        }
-//
-//        $transactions = $query->latest()->paginate(20);
-//
-//        // داده‌های فیلترها
-//        $warehouses = Warehouse::active()->get();
-//        $products = Product::active()->get();
-//
-//        return view('warehouse-transactions.index', compact('transactions', 'warehouses', 'products'));
-//    }
     public function index(Request $request)
     {
         $query = WarehouseTransaction::with(['warehouse', 'product', 'batches']);
@@ -127,39 +73,58 @@ class WarehouseTransactionController extends Controller
     }
 
 
+
     /**
-     * 📄 نمایش جزئیات یک تراکنش
+     * 📄 نمایش جزئیات یک تراکنش (JSON برای modal)
      */
     public function show($id)
     {
-        $transaction = WarehouseTransaction::with([
-            'product.category',
-            'warehouse',
-            'batch',
-            'order.customer',
-            'user',
-            'sourceWarehouse', // برای تراکنش‌های انتقال
-            'destinationWarehouse' // برای تراکنش‌های انتقال
-        ])->findOrFail($id);
+        try {
+            $transaction = WarehouseTransaction::with([
+                'product.category',
+                'warehouse',
+                'batches', // ✅ اصلاح: batches به جای batch
+                'creator', // ✅ اصلاح: creator به جای user
+                'batchDetails' // ✅ اضافه شد برای جزئیات بچ
+            ])->findOrFail($id);
 
-        // محاسبه اطلاعات بیشتر
-        $transactionInfo = [
-            'total_value' => $transaction->quantity * $transaction->unit_cost,
-            'days_ago' => $transaction->transaction_date->diffInDays(now()),
-            'can_reverse' => $this->canReverse($transaction),
-        ];
-
-        // اگر تراکنش مربوط به یک سفارش است، اطلاعات سفارش را نمایش بده
-        if ($transaction->order) {
-            $transactionInfo['order_details'] = [
-                'order_number' => $transaction->order->order_number,
-                'customer_name' => $transaction->order->customer->name ?? 'N/A',
-                'order_status' => $transaction->order->status,
-                'order_total' => $transaction->order->total_amount,
+            // فرمت‌دهی داده‌ها برای JSON
+            $transactionData = [
+                'id' => $transaction->id,
+                'transaction_type' => $transaction->transaction_type,
+                'transaction_date' => $transaction->transaction_date->format('Y-m-d H:i:s'),
+                'quantity' => $transaction->quantity,
+                'unit_cost' => $transaction->unit_cost,
+                'status' => $transaction->status,
+                'notes' => $transaction->notes,
+                'product' => [
+                    'name' => $transaction->product->name,
+                    'sku' => $transaction->product->sku,
+                    'unit' => $transaction->product->unit,
+                ],
+                'warehouse' => [
+                    'name' => $transaction->warehouse->name,
+                ],
+                'creator' => [
+                    'name' => $transaction->creator->name ?? 'سیستم',
+                ],
+                'batch_details' => $transaction->batchDetails->map(function($detail) {
+                    return [
+                        'batch_number' => $detail->batch->batch_number ?? 'N/A',
+                        'quantity_used' => $detail->quantity_used,
+                        'unit_cost' => $detail->unit_cost,
+                        'total_cost' => $detail->quantity_used * $detail->unit_cost,
+                    ];
+                })->toArray(),
             ];
-        }
 
-        return view('warehouse-transactions.show', compact('transaction', 'transactionInfo'));
+            return response()->json($transactionData);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'error' => 'تراکنش یافت نشد'
+            ], 404);
+        }
     }
 
 

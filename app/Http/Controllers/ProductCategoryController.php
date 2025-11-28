@@ -182,4 +182,52 @@ class ProductCategoryController extends Controller
 
         return back()->with('success', 'وضعیت دسته‌بندی تغییر یافت.');
     }
+
+    // در ProductCategoryController
+    /**
+     * نمایش محصولات یک دسته‌بندی
+     */
+    public function products(ProductCategory $category, Request $request)
+    {
+        $query = $category->products()
+            ->with(['supplier', 'category'])
+            ->withCount('orders');
+
+        // فیلترها
+        if ($request->has('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('sku', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->has('stock_status')) {
+            $query->where('stock_status', $request->stock_status);
+        }
+
+        if ($request->has('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->has('is_trackable')) {
+            $query->where('is_trackable', $request->is_trackable);
+        }
+
+        $products = $query->paginate($request->per_page ?? 15);
+
+        // آمارها
+        $activeProductsCount = $category->products()->active()->count();
+        $lowStockCount = $category->products()->lowStock()->count();
+        $totalInventoryValue = $category->products->sum('inventory_value');
+
+        return view('categories.products', compact(
+            'category',
+            'products',
+            'activeProductsCount',
+            'lowStockCount',
+            'totalInventoryValue'
+        ));
+    }
 }

@@ -51,7 +51,7 @@
                                 @foreach($availableProducts as $product)
                                     @php
                                         // موجودی فعلی محصول در این انبار
-                                        $inventory = $product->currentInventory->first();
+                                        $inventory = $product->currentInventory->where('warehouse_id', $warehouse->id)->first();
                                         $currentQty = $inventory ? $inventory->physical_quantity : 0;
                                     @endphp
                                     <option value="{{ $product->id }}"
@@ -274,6 +274,9 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // ========================================
+            // 📦 المان‌های DOM
+            // ========================================
             const productSelect = document.getElementById('product_id');
             const quantityInput = document.getElementById('quantity');
             const quantityUnit = document.getElementById('quantity-unit');
@@ -294,157 +297,245 @@
             const submitBtn = document.getElementById('submit-btn');
             const issueForm = document.getElementById('issue-form');
 
+            // ========================================
+            // 💾 متغیرهای سراسری
+            // ========================================
+            let currentBatches = [];
             let currentProduct = null;
             let availableQuantity = 0;
             let unitPrice = 0;
-            let unitCost = 0;
+            let averageCost = 0;
 
-            // Product selection change
-            productSelect.addEventListener('change', function() {
+            // ========================================
+            // 🔄 رویداد تغییر محصول
+            // ========================================
+            productSelect.addEventListener('change', async function() {
                 const selectedOption = this.options[this.selectedIndex];
 
-                if (selectedOption.value) {
-                    currentProduct = selectedOption.value;
-                    availableQuantity = parseFloat(selectedOption.getAttribute('data-available'));
-                    const unit = selectedOption.getAttribute('data-unit');
-                    unitPrice = parseFloat(selectedOption.getAttribute('data-price'));
-                    unitCost = parseFloat(selectedOption.getAttribute('data-cost'));
-
-                    // Update UI
-                    quantityUnit.textContent = unit;
-                    availableStock.textContent = availableQuantity + ' ' + unit;
-                    productPrice.textContent = new Intl.NumberFormat().format(unitPrice) + ' تومان';
-                    productCost.textContent = new Intl.NumberFormat().format(unitCost) + ' تومان';
-
-                    productInfo.classList.remove('hidden');
-                    quantityInput.value = '';
-                    quantityInput.focus();
-
-                    // Reset warnings
-                    quantityError.classList.add('hidden');
-                    quantityWarning.classList.add('hidden');
-                    batchDetails.classList.add('hidden');
-                    summarySection.classList.add('hidden');
-                    submitBtn.disabled = true;
-
-                    // Load batch details
-                    loadBatchDetails(currentProduct);
-                } else {
+                if (!selectedOption.value) {
                     resetForm();
+                    return;
                 }
+
+                // دریافت اطلاعات از data attributes
+                currentProduct = selectedOption.value;
+                const unit = selectedOption.getAttribute('data-unit');
+                unitPrice = parseFloat(selectedOption.getAttribute('data-price')) || 0;
+
+                // نمایش loading
+                productInfo.classList.remove('hidden');
+                availableStock.textContent = 'در حال بارگذاری...';
+                productCost.textContent = 'در حال بارگذاری...';
+
+                // دریافت بچ‌های واقعی از سرور
+                await loadBatchDetails(currentProduct);
+
+                // به‌روزرسانی UI
+                quantityUnit.textContent = unit;
+                availableStock.textContent = `${availableQuantity.toFixed(2)} ${unit}`;
+                productPrice.textContent = new Intl.NumberFormat('fa-IR').format(unitPrice) + ' تومان';
+                productCost.textContent = new Intl.NumberFormat('fa-IR').format(averageCost) + ' تومان';
+
+                quantityInput.value = '';
+                quantityInput.focus();
+
+                // پاک‌سازی
+                quantityError.classList.add('hidden');
+                quantityWarning.classList.add('hidden');
+                batchDetails.classList.add('hidden');
+                summarySection.classList.add('hidden');
+                submitBtn.disabled = true;
             });
 
-            // Quantity input change
+            // ========================================
+            // 📡 دریافت بچ‌ها از API
+            // ========================================
+            async function loadBatchDetails(productId) {
+                try {
+                    const warehouseId = {{ $warehouse->id }};
+                    const url = `/api/products/${productId}/batches?warehouse_id=${warehouseId}`;
+
+                    console.log('📡 درخواست API به آدرس:', url);
+
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                        },
+                    });
+
+                    console.log('📊 وضعیت پاسخ:', response.status);
+
+                    if (!response.ok) {
+                        throw new Error(`خطای سرور: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    console.log('📦 داده‌های دریافتی:', result);
+
+                    if (!result.success) {
+                        throw new Error(result.message || 'خطا در دریافت داده‌ها');
+                    }
+
+                    // ذخیره داده‌های واقعی
+                    currentBatches = result.data.batches || [];
+                    availableQuantity = parseFloat(result.data.total_stock) || 0;
+                    averageCost = parseFloat(result.data.average_cost) || 0;
+
+                    console.log('✅ بچ‌های دریافت شده:', currentBatches);
+                    console.log('📊 موجودی کل:', availableQuantity);
+                    console.log('💰 میانگین هزینه:', averageCost);
+
+                } catch (error) {
+                    console.error('❌ خطا در دریافت بچ‌ها:', error);
+
+                    // نمایش خطا به کاربر
+                    alert('خطا در دریافت اطلاعات موجودی. لطفاً دوباره تلاش کنید.\n' + error.message);
+
+                    // مقادیر پیش‌فرض
+                    currentBatches = [];
+                    availableQuantity = 0;
+                    averageCost = 0;
+                }
+            }
+
+            // ========================================
+            // 🔢 رویداد تغییر مقدار
+            // ========================================
             quantityInput.addEventListener('input', function() {
                 const quantity = parseFloat(this.value) || 0;
 
-                if (currentProduct && quantity > 0) {
-                    validateQuantity(quantity);
-                    calculateBatchUsage(quantity);
-                    updateSummary(quantity);
-                } else {
-                    quantityError.classList.add('hidden');
-                    quantityWarning.classList.add('hidden');
+                if (quantity <= 0 || currentBatches.length === 0) {
                     batchDetails.classList.add('hidden');
                     summarySection.classList.add('hidden');
                     submitBtn.disabled = true;
+                    quantityError.classList.add('hidden');
+                    quantityWarning.classList.add('hidden');
+                    return;
+                }
+
+                validateQuantity(quantity);
+
+                if (quantity <= availableQuantity) {
+                    calculateBatchUsage(quantity);
+                    updateSummary(quantity);
                 }
             });
 
+            // ========================================
+            // ✅ اعتبارسنجی مقدار
+            // ========================================
             function validateQuantity(quantity) {
                 if (quantity > availableQuantity) {
                     quantityError.classList.remove('hidden');
                     quantityWarning.classList.add('hidden');
                     submitBtn.disabled = true;
-                } else {
-                    quantityError.classList.add('hidden');
-
-                    // Show warning if quantity is more than 80% of available stock
-                    if (quantity > availableQuantity * 0.8) {
-                        quantityWarning.classList.remove('hidden');
-                    } else {
-                        quantityWarning.classList.add('hidden');
-                    }
-
-                    submitBtn.disabled = false;
+                    batchDetails.classList.add('hidden');
+                    summarySection.classList.add('hidden');
+                    return false;
                 }
+
+                quantityError.classList.add('hidden');
+
+                // هشدار اگر بیشتر از 80% موجودی است
+                if (quantity > availableQuantity * 0.8) {
+                    quantityWarning.classList.remove('hidden');
+                } else {
+                    quantityWarning.classList.add('hidden');
+                }
+
+                submitBtn.disabled = false;
+                return true;
             }
 
-            function loadBatchDetails(productId) {
-                // Simulate API call to get batch details
-                // In real implementation, you would fetch this from the server
-                fetch(`/api/products/${productId}/batches?warehouse_id={{ $warehouse->id }}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        // This would be populated with real batch data
-                        console.log('Batch data:', data);
-                    })
-                    .catch(error => {
-                        console.error('Error loading batch details:', error);
-                    });
-            }
-
-            function calculateBatchUsage(quantity) {
-                // Simulate FIFO calculation
-                // In real implementation, this would be calculated by the server
-                const batches = [
-                    { id: 1, batch_number: 'BATCH-001', remaining: 50, unit_cost: 10000 },
-                    { id: 2, batch_number: 'BATCH-002', remaining: 30, unit_cost: 11000 },
-                    { id: 3, batch_number: 'BATCH-003', remaining: 20, unit_cost: 10500 }
-                ];
-
-                let remainingQty = quantity;
+            // ========================================
+            // 🧮 محاسبه استفاده از بچ‌ها (FIFO)
+            // ========================================
+            function calculateBatchUsage(requestedQty) {
+                let remainingQty = requestedQty;
                 let totalCostValue = 0;
                 let batchHtml = '';
 
-                batches.forEach(batch => {
-                    if (remainingQty <= 0) return;
+                // FIFO: از قدیمی‌ترین بچ شروع می‌کنیم
+                for (const batch of currentBatches) {
+                    if (remainingQty <= 0) break;
 
-                    const qtyFromBatch = Math.min(remainingQty, batch.remaining);
+                    // مقداری که از این بچ برمی‌داریم
+                    const qtyFromBatch = Math.min(remainingQty, batch.remaining_quantity);
+
+                    // هزینه این مقدار
                     const costFromBatch = qtyFromBatch * batch.unit_cost;
 
+                    // ساخت HTML
                     batchHtml += `
-                        <div class="flex justify-between items-center py-1 border-b border-blue-100">
-                            <span class="text-blue-700">${batch.batch_number}</span>
-                            <div class="flex gap-4">
-                                <span class="text-blue-600">${qtyFromBatch} واحد</span>
-                                <span class="text-blue-800 font-medium">${new Intl.NumberFormat().format(costFromBatch)} تومان</span>
+                        <div class="flex justify-between items-center py-2 border-b border-blue-100 last:border-0">
+                            <div class="flex flex-col">
+                                <span class="text-blue-700 font-medium">${batch.batch_number}</span>
+                                <span class="text-xs text-blue-500">دریافت: ${batch.received_date}</span>
+                            </div>
+                            <div class="flex gap-6 items-center">
+                                <span class="text-blue-600 text-sm">${qtyFromBatch.toFixed(2)} واحد</span>
+                                <span class="text-blue-800 font-semibold">
+                                    ${new Intl.NumberFormat('fa-IR').format(Math.round(costFromBatch))} تومان
+                                </span>
                             </div>
                         </div>
                     `;
 
                     totalCostValue += costFromBatch;
                     remainingQty -= qtyFromBatch;
-                });
+                }
 
-                if (quantity > 0) {
+                // نمایش نتایج
+                if (batchHtml) {
                     batchList.innerHTML = batchHtml;
-                    totalCost.textContent = new Intl.NumberFormat().format(totalCostValue) + ' تومان';
+                    totalCost.textContent = new Intl.NumberFormat('fa-IR').format(Math.round(totalCostValue)) + ' تومان';
                     batchDetails.classList.remove('hidden');
                 } else {
                     batchDetails.classList.add('hidden');
                 }
+
+                return totalCostValue;
             }
 
+            // ========================================
+            // 📋 به‌روزرسانی خلاصه
+            // ========================================
             function updateSummary(quantity) {
-                if (quantity > 0 && currentProduct) {
-                    const selectedOption = productSelect.options[productSelect.selectedIndex];
-                    const productName = selectedOption.text.split(' - ')[0];
-                    const totalPrice = quantity * unitPrice;
-                    const totalCostValue = quantity * unitCost; // Simplified calculation
-
-                    summaryProduct.textContent = productName;
-                    summaryQuantity.textContent = quantity + ' ' + quantityUnit.textContent;
-                    summaryTotalCost.textContent = new Intl.NumberFormat().format(totalCostValue) + ' تومان';
-                    summaryTotalPrice.textContent = new Intl.NumberFormat().format(totalPrice) + ' تومان';
-
-                    summarySection.classList.remove('hidden');
-                } else {
+                if (quantity <= 0) {
                     summarySection.classList.add('hidden');
+                    return;
                 }
+
+                // محاسبه هزینه کل از بچ‌ها
+                const calculatedCost = calculateBatchUsage(quantity);
+
+                // محاسبه ارزش فروش
+                const totalPrice = quantity * unitPrice;
+
+                // نمایش اطلاعات
+                const selectedOption = productSelect.options[productSelect.selectedIndex];
+                const productName = selectedOption.text.split(' - ')[0];
+
+                summaryProduct.textContent = productName;
+                summaryQuantity.textContent = `${quantity} ${quantityUnit.textContent}`;
+                summaryTotalCost.textContent = new Intl.NumberFormat('fa-IR').format(Math.round(calculatedCost)) + ' تومان';
+                summaryTotalPrice.textContent = new Intl.NumberFormat('fa-IR').format(Math.round(totalPrice)) + ' تومان';
+
+                summarySection.classList.remove('hidden');
             }
 
+            // ========================================
+            // 🔄 ریست فرم
+            // ========================================
             function resetForm() {
+                currentBatches = [];
+                currentProduct = null;
+                availableQuantity = 0;
+                averageCost = 0;
+
                 productInfo.classList.add('hidden');
                 batchDetails.classList.add('hidden');
                 summarySection.classList.add('hidden');
@@ -454,7 +545,9 @@
                 quantityUnit.textContent = 'واحد';
             }
 
-            // Form submission
+            // ========================================
+            // 📤 ارسال فرم
+            // ========================================
             issueForm.addEventListener('submit', function(e) {
                 const quantity = parseFloat(quantityInput.value) || 0;
 
@@ -465,7 +558,7 @@
                     return;
                 }
 
-                // Show loading state
+                // نمایش حالت loading
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = `
                     <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -477,4 +570,5 @@
             });
         });
     </script>
+
 @endsection

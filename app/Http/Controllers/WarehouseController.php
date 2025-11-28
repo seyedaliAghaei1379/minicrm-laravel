@@ -6,6 +6,7 @@ use App\Models\Warehouse;
 use App\Models\Product;
 use App\Models\CurrentInventory;
 use App\Models\ProductCategory;
+use App\Models\WarehouseTransaction;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -695,4 +696,116 @@ class WarehouseController extends Controller
             ->limit(5)
             ->get();
     }
+
+
+    /**
+     * داشبورد عملیات انبار
+     */
+    public function dashboard()
+    {
+        // آمار کلی تمام انبارها
+        $totalWarehouses = Warehouse::active()->count();
+        $totalProducts = CurrentInventory::sum('physical_quantity');
+        $totalValue = CurrentInventory::with('product')
+            ->get()
+            ->sum(function($item) {
+                return $item->physical_quantity * ($item->product->cost_price ?? 0);
+            });
+
+        // سفارشات در مراحل مختلف انبار
+        $pendingOrders = \App\Models\Order::where('warehouse_status', 'pending')->count();
+        $preparingOrders = \App\Models\Order::where('warehouse_status', 'preparing')->count();
+        $readyOrders = \App\Models\Order::where('warehouse_status', 'ready_to_ship')->count();
+        $shippedOrders = \App\Models\Order::where('warehouse_status', 'shipped')
+            ->whereDate('shipped_at', '>=', now()->subDays(7))
+            ->count();
+
+        // آخرین تراکنش‌های امروز
+        $todayTransactions = WarehouseTransaction::whereDate('transaction_date', today())
+            ->with(['product', 'warehouse', 'creator'])
+            ->latest()
+            ->take(10)
+            ->get();
+
+        // محصولات با موجودی کم
+        $lowStockProducts = CurrentInventory::with(['product', 'warehouse'])
+            ->whereHas('product', function($q) {
+                $q->whereColumn('current_inventory.physical_quantity', '<=', 'products.min_stock');
+            })
+            ->where('physical_quantity', '>', 0)
+            ->orderBy('physical_quantity', 'asc')
+            ->take(10)
+            ->get();
+
+        // بچ‌های نزدیک به انقضا (30 روز آینده)
+        $expiringBatches = \App\Models\InventoryBatch::where('remaining_quantity', '>', 0)
+            ->whereNotNull('expiry_date')
+            ->whereBetween('expiry_date', [now(), now()->addDays(30)])
+            ->with(['product', 'warehouse'])
+            ->orderBy('expiry_date', 'asc')
+            ->take(10)
+            ->get();
+
+        // نمودار دریافت/صدور هفته جاری
+        $weeklyChart = $this->getWeeklyTransactionChart();
+
+        // سفارشات محول شده به من
+        $myAssignedOrders = \App\Models\Order::where('assigned_to', auth()->id())
+            ->whereNotIn('warehouse_status', ['delivered', 'cancelled'])
+            ->with('customer')
+            ->latest('ordered_at')
+            ->take(5)
+            ->get();
+
+        return view('warehouse.dashboard', compact(
+            'totalWarehouses',
+            'totalProducts',
+            'totalValue',
+            'pendingOrders',
+            'preparingOrders',
+            'readyOrders',
+            'shippedOrders',
+            'todayTransactions',
+            'lowStockProducts',
+            'expiringBatches',
+            'weeklyChart',
+            'myAssignedOrders'
+        ));
+    }
+
+    /**
+     * دریافت داده نمودار تراکنش‌های هفته جاری
+     */
+    private function getWeeklyTransactionChart()
+    {
+        $startOfWeek = now()->startOfWeek();
+        $endOfWeek = now()->endOfWeek();
+
+        $receives = WarehouseTransaction::where('transaction_type', 'IN')
+            ->whereBetween('transaction_date', [$startOfWeek, $endOfWeek])
+            ->selectRaw('DATE(transaction_date) as date, SUM(quantity) as total')
+            ->groupBy('date')
+            ->pluck('total', 'date');
+
+        $issues = WarehouseTransaction::where('transaction_type', 'OUT')
+            ->whereBetween('transaction_date', [$startOfWeek, $endOfWeek])
+            ->selectRaw('DATE(transaction_date) as date, SUM(quantity) as total')
+                ->groupBy('date')
+            ->pluck('total', 'date');
+
+        // ایجاد آرایه برای تمام روزهای هفته
+        $dates = collect();
+        for ($i = 0; $i < 7; $i++) {
+            $date = $startOfWeek->copy()->addDays($i)->format('Y-m-d');
+            $dates->put($date, [
+                'label' => \Morilog\Jalali\Jalalian::fromCarbon($startOfWeek->copy()->addDays($i))->format('l'),
+                'receive' => $receives->get($date, 0),
+                'issue' => $issues->get($date, 0),
+            ]);
+        }
+
+        return $dates;
+    }
+
+
 }

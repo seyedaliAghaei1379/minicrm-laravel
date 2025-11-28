@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PaymentMethod;
+use App\Models\CurrentInventory;
 use App\Models\Order;
 use App\Models\Customer;
 use App\Models\OrderItem;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 
 class OrderController extends Controller
 {
+    protected $paymentMethods;
     protected $orderService;
     protected $inventoryService;
 
@@ -23,6 +26,7 @@ class OrderController extends Controller
     {
         $this->orderService = $orderService;
         $this->inventoryService = $inventoryService;
+        $this->paymentMethods = PaymentMethod::labels();
     }
 
     /**
@@ -60,6 +64,11 @@ class OrderController extends Controller
             $query->where('warehouse_id', $request->warehouse_id);
         }
 
+        // فیلتر براساس روش پرداخت
+        if ($request->filled('payment_method')) {
+            $query->where('payment_method', $request->payment_method);
+        }
+
         // فیلتر براساس تاریخ
         if ($request->filled('date_from')) {
             $query->where('ordered_at', '>=', $request->date_from);
@@ -95,8 +104,9 @@ class OrderController extends Controller
 
         $customers = Customer::where('status', 'active')->get();
         $warehouses = Warehouse::where('status', 'active')->get();
+        $paymentMethods = $this->paymentMethods;
 
-        return view('orders.index', compact('orders', 'stats', 'customers', 'warehouses'));
+        return view('orders.index', compact('orders', 'stats', 'customers', 'warehouses', 'paymentMethods'));
     }
 
     /**
@@ -121,8 +131,8 @@ class OrderController extends Controller
         if ($request->filled('customer_id')) {
             $selectedCustomer = Customer::find($request->customer_id);
         }
-
-        return view('orders.create', compact('customers', 'warehouses', 'products', 'selectedCustomer'));
+        $paymentMethods = $this->paymentMethods;
+        return view('orders.create', compact('customers', 'warehouses', 'products', 'selectedCustomer', 'paymentMethods'));
     }
 
     /**
@@ -133,7 +143,7 @@ class OrderController extends Controller
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
-            'payment_method' => 'nullable|string|max:50',
+            'payment_method' => 'nullable|string|in:' . implode(',', PaymentMethod::values()),
             'shipping_address' => 'nullable|string',
             'billing_address' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -240,7 +250,11 @@ class OrderController extends Controller
             'items.product'
         ]);
 
-        return view('orders.show', compact('order'));
+        $paymentMethodLabel = $order->payment_method ?
+            PaymentMethod::tryFrom($order->payment_method)?->label() ?? $order->payment_method
+            : 'تعیین نشده';
+
+        return view('orders.show', compact('order', 'paymentMethodLabel'));
     }
 
     /**
@@ -266,10 +280,13 @@ class OrderController extends Controller
         $products = Product::where('status', 'active')
             ->orderBy('name')
             ->get();
-
-        return view('orders.edit', compact('order', 'customers', 'warehouses', 'products'));
+        $paymentMethods = $this->paymentMethods;
+        return view('orders.edit', compact('order', 'customers', 'warehouses', 'products', 'paymentMethods'));
     }
 
+    /**
+     * به‌روزرسانی سفارش
+     */
     /**
      * به‌روزرسانی سفارش
      */
@@ -283,7 +300,7 @@ class OrderController extends Controller
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
-            'payment_method' => 'nullable|string|max:50',
+            'payment_method' => 'nullable|string|in:' . implode(',', PaymentMethod::values()),
             'shipping_address' => 'nullable|string',
             'billing_address' => 'nullable|string',
             'notes' => 'nullable|string',
@@ -401,27 +418,220 @@ class OrderController extends Controller
         }
     }
 
-    /**
-     * تایید سفارش
-     */
     public function confirm(Order $order)
     {
         if ($order->status !== 'pending') {
             return back()->with('error', 'فقط سفارشات در انتظار قابل تایید هستند.');
         }
 
-        try {
-            $order->status = 'confirmed';
-            $order->save();
+        DB::beginTransaction();
 
-            return redirect()->route('orders.show', $order)
-                ->with('success', 'سفارش با موفقیت تایید شد.');
+        try {
+            foreach ($order->items as $item) {
+                $inventory = CurrentInventory::where('product_id', $item->product_id)
+                    ->where('warehouse_id', $order->warehouse_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$inventory) {
+                    throw new \Exception("موجودی محصول {$item->product->name} یافت نشد.");
+                }
+
+                // ✅ استفاده از نام فیلد صحیح
+                if ($inventory->physical_quantity < $item->quantity) {
+                    throw new \Exception(
+                        "موجودی فیزیکی کافی نیست. محصول: {$item->product->name}، " .
+                        "موجودی فعلی: {$inventory->physical_quantity}، " .
+                        "مقدار درخواستی: {$item->quantity}"
+                    );
+                }
+
+                // ✅ رزرو موجودی
+                $inventory->reserve($item->quantity);
+
+                // ✅ استفاده از average_cost برای قیمت تخمینی
+                $estimatedCost = $inventory->average_cost ?? 0;
+
+                $item->update([
+                    'cost_price' => $estimatedCost,
+                    'total_cost' => $item->quantity * $estimatedCost,
+                    'profit' => $item->total_price - ($item->quantity * $estimatedCost),
+                    'profit_margin' => $item->total_price > 0
+                        ? ((($item->total_price - ($item->quantity * $estimatedCost)) / $item->total_price) * 100)
+                        : 0,
+                ]);
+            }
+
+            // ✅ بروزرسانی سود تخمینی سفارش
+            $order->refresh();
+            $order->total_cost = $order->items->sum('total_cost');
+            $order->gross_profit = $order->final_price - $order->total_cost;
+            $order->profit_margin = $order->final_price > 0
+                ? ($order->gross_profit / $order->final_price) * 100
+                : 0;
+
+            $order->update([
+                'status' => 'confirmed',
+                'warehouse_status' => 'preparing',
+            ]);
+
+            DB::commit();
+
+            Log::info("Order confirmed with estimated cost", [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'estimated_profit' => $order->gross_profit,
+            ]);
+
+            return back()->with('success', 'سفارش تایید و موجودی رزرو شد.');
 
         } catch (\Exception $e) {
-            Log::error('Error confirming order: ' . $e->getMessage());
-            return back()->with('error', 'خطا در تایید سفارش: ' . $e->getMessage());
+            DB::rollBack();
+
+            Log::error("Failed to confirm order", [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', 'خطا: ' . $e->getMessage());
         }
     }
+
+
+
+
+    /**
+     * لغو سفارش و آزادسازی موجودی رزرو شده
+     */
+    public function cancel(Order $order)
+    {
+        if (!in_array($order->status, ['confirmed', 'processing', 'preparing'])) {
+            return back()->with('error', 'فقط سفارشات تایید شده قابل لغو هستند.');
+        }
+
+        DB::beginTransaction();
+
+        try {
+            // فقط اگر status = confirmed باشه، رزرو آزاد می‌کنیم
+            if (in_array($order->status, ['confirmed', 'processing', 'preparing'])) {
+                foreach ($order->items as $item) {
+                    $inventory = CurrentInventory::where('product_id', $item->product_id)
+                        ->where('warehouse_id', $order->warehouse_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($inventory) {
+                        $inventory->release($item->quantity);
+                    }
+                }
+            }
+
+            $order->update([
+                'status' => 'cancelled',
+                'warehouse_status' => 'cancelled',
+                'cancelled_at' => now(),
+            ]);
+
+            DB::commit();
+
+            Log::info("Order cancelled", ['order_id' => $order->id]);
+
+            return back()->with('success', 'سفارش لغو و موجودی آزاد شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error("Failed to cancel order", ['error' => $e->getMessage()]);
+            return back()->with('error', 'خطا: ' . $e->getMessage());
+        }
+    }
+
+
+    /**
+     * ارسال سفارش - تبدیل رزرو به خروج واقعی + ثبت تراکنش FIFO
+     */
+    public function ship(Order $order)
+    {
+        if ($order->warehouse_status !== 'ready_to_ship') {
+            return back()->with('error', 'سفارش آماده ارسال نیست.');
+        }
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($order->items as $item) {
+                // 1️⃣ ابتدا رزرو رو تبدیل به موجودی فیزیکی کن
+                $inventory = CurrentInventory::where('product_id', $item->product_id)
+                    ->where('warehouse_id', $order->warehouse_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$inventory) {
+                    throw new \Exception("موجودی محصول {$item->product->name} یافت نشد.");
+                }
+
+                // ✅ ابتدا رزرو رو آزاد می‌کنیم و به physical برمی‌گردونیم
+                $inventory->confirmReserved($item->quantity);
+
+                // 2️⃣ حالا issue() می‌کنیم (از physical کم می‌کنه + بچ‌ها رو بروز می‌کنه)
+                $transaction = $this->inventoryService->issue([
+                    'warehouse_id' => $order->warehouse_id,
+                    'product_id' => $item->product_id,
+                    'quantity' => $item->quantity,
+                    'reference_type' => 'order',
+                    'reference_id' => $order->id,
+                    'notes' => "ارسال سفارش {$order->order_number} - {$item->product->name}",
+                ]);
+
+                // 3️⃣ بروزرسانی قیمت تمام شده واقعی بر اساس FIFO
+                $item->update([
+                    'cost_price' => $transaction->unit_cost,
+                    'total_cost' => $transaction->total_cost,
+                    'profit' => $item->total_price - $transaction->total_cost,
+                    'profit_margin' => $item->total_price > 0
+                        ? (($item->total_price - $transaction->total_cost) / $item->total_price) * 100
+                        : 0,
+                ]);
+            }
+
+            // بروزرسانی سود کل
+            $order->refresh(); // ⚠️ مهم: رفرش کن تا items جدید لود شه
+            $order->total_cost = $order->items->sum('total_cost');
+            $order->gross_profit = $order->final_price - $order->total_cost;
+            $order->profit_margin = $order->final_price > 0
+                ? ($order->gross_profit / $order->final_price) * 100
+                : 0;
+
+            $order->update([
+                'status' => 'shipped',
+                'warehouse_status' => 'shipped',
+                'shipped_at' => now(),
+            ]);
+
+            DB::commit();
+
+            Log::info("Order shipped with FIFO cost", [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'total_cost' => $order->total_cost,
+                'gross_profit' => $order->gross_profit,
+            ]);
+
+            return back()->with('success', 'سفارش ارسال شد و موجودی از بچ‌های FIFO کسر گردید.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            Log::error("Failed to ship order", [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return back()->with('error', 'خطا در ارسال: ' . $e->getMessage());
+        }
+    }
+
+
 
     /**
      * پردازش سفارش
@@ -468,33 +678,6 @@ class OrderController extends Controller
         }
     }
 
-    /**
-     * لغو سفارش
-     */
-    public function cancel(Request $request, Order $order)
-    {
-        if (in_array($order->status, ['delivered', 'cancelled'])) {
-            return back()->with('error', 'این سفارش قابل لغو نیست.');
-        }
-
-        $validated = $request->validate([
-            'cancellation_reason' => 'required|string',
-        ]);
-
-        try {
-            $order->status = 'cancelled';
-            $order->notes = ($order->notes ? $order->notes . "\n" : '') .
-                'علت لغو: ' . $validated['cancellation_reason'];
-            $order->save();
-
-            return redirect()->route('orders.show', $order)
-                ->with('success', 'سفارش با موفقیت لغو شد.');
-
-        } catch (\Exception $e) {
-            Log::error('Error cancelling order: ' . $e->getMessage());
-            return back()->with('error', 'خطا در لغو سفارش: ' . $e->getMessage());
-        }
-    }
 
     /**
      * چاپ فاکتور سفارش
@@ -527,4 +710,217 @@ class OrderController extends Controller
 
         return response()->json($orders);
     }
+
+    /**
+     * داشبورد سفارشات انبار
+     */
+    public function warehouseOrders(Request $request)
+    {
+        $query = Order::with(['customer', 'warehouse', 'assignedUser'])
+            ->whereNotIn('status', ['cancelled', 'delivered']);
+
+        // فیلتر بر اساس warehouse_status
+        if ($request->filled('warehouse_status')) {
+            $query->where('warehouse_status', $request->warehouse_status);
+        }
+
+        // فقط سفارشات محول شده به من
+        if ($request->boolean('my_orders')) {
+            $query->where('assigned_to', auth()->id());
+        }
+
+        $orders = $query->latest('ordered_at')->paginate(20);
+
+        return view('warehouse.orders.index', compact('orders'));
+    }
+
+    /**
+     * فرم آماده‌سازی سفارش
+     */
+    public function prepareForm(Order $order)
+    {
+        abort_if($order->warehouse_status !== 'pending', 403, 'این سفارش قابل آماده‌سازی نیست');
+
+        $order->load(['items.product', 'warehouse']);
+
+        // بررسی موجودی FIFO برای هر آیتم
+        foreach ($order->items as $item) {
+            $item->available_stock = $item->product->getStockInWarehouse($order->warehouse_id);
+        }
+
+        return view('warehouse.orders.prepare', compact('order'));
+    }
+
+    /**
+     * علامت‌گذاری به عنوان آماده‌سازی شده
+     */
+    public function markAsPrepared(Request $request, Order $order)
+    {
+        $request->validate([
+            'warehouse_notes' => 'nullable|string|max:1000',
+        ]);
+
+        $order->update([
+            'warehouse_status' => 'preparing',
+            'prepared_at' => now(),
+            'warehouse_notes' => $request->warehouse_notes,
+        ]);
+
+        return redirect()
+            ->route('warehouse.orders')
+            ->with('success', "سفارش {$order->order_number} در حال آماده‌سازی است");
+    }
+
+    /**
+     * علامت‌گذاری آماده ارسال
+     */
+    public function markAsReady(Order $order)
+    {
+        abort_if($order->warehouse_status !== 'preparing', 403);
+
+        $order->update([
+            'warehouse_status' => 'ready_to_ship',
+            'ready_at' => now(),
+        ]);
+
+        return back()->with('success', 'سفارش آماده ارسال شد');
+    }
+
+    /**
+     * محول کردن سفارش
+     */
+    public function assignToUser(Request $request, Order $order)
+    {
+        $request->validate([
+            'user_id' => 'required|exists:users,id',
+        ]);
+
+        $order->update(['assigned_to' => $request->user_id]);
+
+        return back()->with('success', 'سفارش محول شد');
+    }
+
+
+
+
+    /**
+     * فرم بسته‌بندی
+     */
+    public function packageForm(Order $order)
+    {
+        abort_if($order->warehouse_status !== 'preparing', 403, 'این سفارش در مرحله آماده‌سازی نیست');
+
+        $order->load(['items.product', 'customer', 'warehouse']);
+
+        return view('warehouse.orders.package', compact('order'));
+    }
+    /**
+     * فرم ثبت ارسال
+     */
+    public function shipForm(Order $order)
+    {
+        abort_if($order->warehouse_status !== 'ready_to_ship', 403, 'این سفارش آماده ارسال نیست');
+
+        $order->load(['items.product', 'customer', 'warehouse']);
+
+        // لیست شرکت‌های حمل‌ونقل
+        $shippingCompanies = [
+            'پست پیشتاز',
+            'تیپاکس',
+            'اسنپ باکس',
+            'باربری',
+            'سایر'
+        ];
+
+        return view('warehouse.orders.ship', compact('order', 'shippingCompanies'));
+    }
+
+
+    /**
+     * تایید تحویل
+     */
+    public function markAsDelivered(Request $request, Order $order)
+    {
+        abort_if($order->warehouse_status !== 'shipped', 403);
+
+        $request->validate([
+            'delivery_photo' => 'nullable|image|max:2048',
+            'delivery_notes' => 'nullable|string|max:500',
+        ]);
+
+        $photoPath = null;
+        if ($request->hasFile('delivery_photo')) {
+            $photoPath = $request->file('delivery_photo')->store('delivery-photos', 'public');
+        }
+
+        $order->update([
+            'status' => 'delivered',
+            'warehouse_status' => 'delivered',
+            'delivered_at' => now(),
+            'notes' => $order->notes . "\n\nتحویل: " . ($request->delivery_notes ?? 'تحویل شد'),
+        ]);
+
+        return redirect()
+            ->route('orders.show', $order)
+            ->with('success', "سفارش {$order->order_number} تحویل داده شد");
+    }
+
+    /**
+     * تاریخچه تغییرات وضعیت
+     */
+    public function statusHistory(Order $order)
+    {
+        // برای پیاده‌سازی کامل، باید جدول activity_log داشته باشید
+        // این نسخه ساده است:
+
+        $history = collect([
+            [
+                'status' => 'ثبت سفارش',
+                'timestamp' => $order->ordered_at,
+                'user' => $order->creator->name ?? 'سیستم',
+                'notes' => 'سفارش ایجاد شد'
+            ],
+        ]);
+
+        if ($order->prepared_at) {
+            $history->push([
+                'status' => 'آماده‌سازی',
+                'timestamp' => $order->prepared_at,
+                'user' => $order->assignedUser->name ?? 'کاربر حذف شده',
+                'notes' => 'شروع آماده‌سازی'
+            ]);
+        }
+
+        if ($order->ready_at) {
+            $history->push([
+                'status' => 'آماده ارسال',
+                'timestamp' => $order->ready_at,
+                'user' => 'انبار',
+                'notes' => 'بسته‌بندی شد'
+            ]);
+        }
+
+        if ($order->shipped_at) {
+            $history->push([
+                'status' => 'ارسال شده',
+                'timestamp' => $order->shipped_at,
+                'user' => 'انبار',
+                'notes' => 'تحویل به پست شد'
+            ]);
+        }
+
+        if ($order->delivered_at) {
+            $history->push([
+                'status' => 'تحویل شده',
+                'timestamp' => $order->delivered_at,
+                'user' => 'مشتری',
+                'notes' => 'تحویل به مشتری'
+            ]);
+        }
+
+        return view('orders.status-history', compact('order', 'history'));
+    }
+
+
+
 }

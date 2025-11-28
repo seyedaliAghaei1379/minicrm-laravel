@@ -359,87 +359,95 @@
         async function showTransactionDetails(transactionId) {
             try {
                 const response = await fetch(`/warehouse-transactions/${transactionId}`);
+
+                if (!response.ok) {
+                    throw new Error('تراکنش یافت نشد');
+                }
+
                 const transaction = await response.json();
 
                 document.getElementById('transaction-title').textContent =
                     `تراکنش #${transaction.id} - ${getTypeLabel(transaction.transaction_type)}`;
 
                 document.getElementById('transaction-details').innerHTML = `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h4 class="font-medium text-gray-800 mb-2">اطلاعات پایه</h4>
-                        <div class="space-y-2 text-sm">
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">شناسه:</span>
-                                <span class="font-medium">#${transaction.id}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">تاریخ:</span>
-                                <span class="font-medium">${new Date(transaction.transaction_date).toLocaleString('fa-IR')}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">نوع:</span>
-                                <span class="font-medium">${getTypeLabel(transaction.transaction_type)}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">وضعیت:</span>
-                                <span class="font-medium ${transaction.status === 'completed' ? 'text-green-600' : 'text-orange-600'}">
-                                    ${getStatusLabel(transaction.status)}
-                                </span>
-                            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-medium text-gray-800 mb-2">اطلاعات پایه</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">شناسه:</span>
+                            <span class="font-medium">#${transaction.id}</span>
                         </div>
-                    </div>
-
-                    <div class="bg-gray-50 rounded-lg p-4">
-                        <h4 class="font-medium text-gray-800 mb-2">اطلاعات محصول</h4>
-                        <div class="space-y-2 text-sm">
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">محصول:</span>
-                                <span class="font-medium">${transaction.product.name}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">کد:</span>
-                                <span class="font-medium">${transaction.product.sku}</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">تعداد:</span>
-                                <span class="font-medium">${transaction.quantity.toLocaleString()} ${transaction.product.unit}</span>
-                            </div>
-                            ${transaction.unit_cost ? `
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">هزینه واحد:</span>
-                                <span class="font-medium">${transaction.unit_cost.toLocaleString()} تومان</span>
-                            </div>
-                            <div class="flex justify-between">
-                                <span class="text-gray-600">هزینه کل:</span>
-                                <span class="font-medium">${(transaction.quantity * transaction.unit_cost).toLocaleString()} تومان</span>
-                            </div>
-                            ` : ''}
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">تاریخ:</span>
+                            <span class="font-medium">${new Date(transaction.transaction_date).toLocaleDateString('fa-IR')}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">نوع:</span>
+                            <span class="font-medium">${getTypeLabel(transaction.transaction_type)}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">وضعیت:</span>
+                            <span class="font-medium ${transaction.status === 'APPROVED' ? 'text-green-600' : 'text-orange-600'}">
+                                ${getStatusLabel(transaction.status)}
+                            </span>
                         </div>
                     </div>
                 </div>
 
-                ${transaction.notes ? `
-                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                    <h4 class="font-medium text-yellow-800 mb-2">توضیحات</h4>
-                    <p class="text-sm text-yellow-700">${transaction.notes}</p>
-                </div>
-                ` : ''}
-
-                ${transaction.batch_details && transaction.batch_details.length > 0 ? `
-                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                    <h4 class="font-medium text-blue-800 mb-2">جزئیات بچ‌ها</h4>
-                    <div class="space-y-2">
-                        ${transaction.batch_details.map(batch => `
-                            <div class="flex justify-between items-center text-sm">
-                                <span class="text-blue-700">${batch.batch_number}</span>
-                                <span class="font-medium">${batch.quantity_used} واحد</span>
-                            </div>
-                        `).join('')}
+                <div class="bg-gray-50 rounded-lg p-4">
+                    <h4 class="font-medium text-gray-800 mb-2">اطلاعات محصول</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">محصول:</span>
+                            <span class="font-medium">${transaction.product.name}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">کد:</span>
+                            <span class="font-medium">${transaction.product.sku}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">انبار:</span>
+                            <span class="font-medium">${transaction.warehouse.name}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">تعداد:</span>
+                            <span class="font-medium">${transaction.quantity.toLocaleString()} ${transaction.product.unit}</span>
+                        </div>
+                        ${transaction.unit_cost ? `
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">هزینه واحد:</span>
+                            <span class="font-medium">${transaction.unit_cost.toLocaleString()} تومان</span>
+                        </div>
+                        ` : ''}
                     </div>
                 </div>
-                ` : ''}
-            `;
+            </div>
+
+            ${transaction.notes ? `
+            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                <h4 class="font-medium text-yellow-800 mb-2">توضیحات</h4>
+                <p class="text-sm text-yellow-700">${transaction.notes}</p>
+            </div>
+            ` : ''}
+
+            ${transaction.batch_details && transaction.batch_details.length > 0 ? `
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <h4 class="font-medium text-blue-800 mb-2">جزئیات بچ‌ها</h4>
+                <div class="space-y-2">
+                    ${transaction.batch_details.map(batch => `
+                        <div class="flex justify-between items-center text-sm">
+                            <div>
+                                <span class="text-blue-700 font-medium">${batch.batch_number}</span>
+                                <span class="text-blue-600 text-xs mr-2">(${batch.quantity_used} واحد)</span>
+                            </div>
+                            <span class="font-medium">${(batch.total_cost || batch.quantity_used * batch.unit_cost).toLocaleString()} تومان</span>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+            ` : ''}
+        `;
 
                 document.getElementById('transaction-modal').classList.remove('hidden');
             } catch (error) {
@@ -448,10 +456,7 @@
             }
         }
 
-        function closeTransactionModal() {
-            document.getElementById('transaction-modal').classList.add('hidden');
-        }
-
+        // Helper functions
         function getTypeLabel(type) {
             const types = {
                 'IN': 'دریافت',
@@ -464,9 +469,10 @@
 
         function getStatusLabel(status) {
             const statuses = {
-                'completed': 'تکمیل شده',
-                'pending': 'در انتظار',
-                'cancelled': 'لغو شده'
+                'PENDING': 'در انتظار',
+                'APPROVED': 'تایید شده',
+                'REJECTED': 'رد شده',
+                'COMPLETED': 'تکمیل شده'
             };
             return statuses[status] || status;
         }
@@ -477,5 +483,16 @@
                 closeTransactionModal();
             }
         });
+        function closeTransactionModal() {
+            // مخفی کردن modal
+            document.getElementById('transaction-modal').classList.add('hidden');
+
+            // پاک کردن محتوای modal (اختیاری - برای جلوگیری از نمایش داده‌های قدیمی)
+            document.getElementById('transaction-details').innerHTML = '';
+            document.getElementById('transaction-title').textContent = '';
+
+            // غیرفعال کردن scroll بدن وقتی modal بسته می‌شود
+            document.body.style.overflow = 'auto';
+        }
     </script>
 @endsection

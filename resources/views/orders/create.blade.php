@@ -64,7 +64,8 @@
                                                id="customerSearch"
                                                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                                placeholder="جستجو نام مشتری، شرکت یا شماره تماس..."
-                                               autocomplete="off">
+                                               autocomplete="off"
+                                               value="{{ $selectedCustomer ? $selectedCustomer->name . ($selectedCustomer->company_name ? ' - ' . $selectedCustomer->company_name : '') . ($selectedCustomer->mobile ? ' (' . $selectedCustomer->mobile . ')' : '') : '' }}">
                                         <div class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
                                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
@@ -76,7 +77,7 @@
                                             @foreach($customers as $customer)
                                                 <option value="{{ $customer->id }}"
                                                         data-search="{{ $customer->name }} {{ $customer->company_name ?? '' }} {{ $customer->mobile ?? '' }} {{ $customer->phone ?? '' }} {{ $customer->email ?? '' }}"
-                                                    {{ old('customer_id') == $customer->id ? 'selected' : '' }}>
+                                                    {{ ($selectedCustomer && $selectedCustomer->id == $customer->id) || old('customer_id') == $customer->id ? 'selected' : '' }}>
                                                     {{ $customer->name }}
                                                     @if($customer->company_name) - {{ $customer->company_name }} @endif
                                                     @if($customer->mobile) ({{ $customer->mobile }}) @endif
@@ -91,11 +92,28 @@
                                     @enderror
 
                                     <!-- نمایش اطلاعات مشتری انتخاب شده -->
-                                    <div id="selectedCustomerInfo" class="hidden mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                                    <div id="selectedCustomerInfo" class="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg {{ !$selectedCustomer && !old('customer_id') ? 'hidden' : '' }}">
                                         <div class="flex justify-between items-start">
                                             <div>
-                                                <h4 class="font-semibold text-green-800" id="customerName"></h4>
-                                                <div class="text-sm text-green-600 mt-1" id="customerDetails"></div>
+                                                <h4 class="font-semibold text-green-800" id="customerName">
+                                                    @if($selectedCustomer)
+                                                        {{ $selectedCustomer->name }}
+                                                        @if($selectedCustomer->company_name) - {{ $selectedCustomer->company_name }} @endif
+                                                    @endif
+                                                </h4>
+                                                <div class="text-sm text-green-600 mt-1" id="customerDetails">
+                                                    @if($selectedCustomer)
+                                                        @if($selectedCustomer->mobile)
+                                                            <div>موبایل: {{ $selectedCustomer->mobile }}</div>
+                                                        @endif
+                                                        @if($selectedCustomer->phone)
+                                                            <div>تلفن: {{ $selectedCustomer->phone }}</div>
+                                                        @endif
+                                                        @if($selectedCustomer->email)
+                                                            <div>ایمیل: {{ $selectedCustomer->email }}</div>
+                                                        @endif
+                                                    @endif
+                                                </div>
                                             </div>
                                             <button type="button" id="clearCustomer" class="text-red-500 hover:text-red-700 text-sm">
                                                 حذف
@@ -149,7 +167,7 @@
                                     <div class="order-item bg-gray-50 p-5 rounded-xl border border-gray-200">
                                         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
                                             <div class="md:col-span-5 relative">
-                                                <label class="block text-sm font-medium text-gray-700 mb-2">محصول</label>
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">محصول <span class="text-red-500">*</span></label>
                                                 <div class="relative">
                                                     <input type="text"
                                                            class="product-search w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -164,14 +182,20 @@
                                                             class="product-select hidden w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" required>
                                                         <option value="">انتخاب محصول</option>
                                                         @foreach($products as $product)
+                                                            @php
+                                                                $totalStock = $product->currentInventory->sum('physical_quantity') ?? 0;
+                                                                $availableStock = $product->currentInventory->sum('physical_quantity') - $product->currentInventory->sum('reserved_quantity');
+                                                            @endphp
                                                             <option value="{{ $product->id }}"
                                                                     data-search="{{ $product->name }} {{ $product->sku ?? '' }} {{ $product->barcode ?? '' }}"
                                                                     data-price="{{ $product->price }}"
                                                                     data-cost="{{ $product->average_cost ?? 0 }}"
-                                                                    data-stock="{{ $product->total_stock ?? 0 }}"
+                                                                    data-stock="{{ $totalStock }}"
+                                                                    data-available="{{ $availableStock }}"
                                                                     data-sku="{{ $product->sku ?? '' }}"
-                                                                    data-name="{{ $product->name }}">
-                                                                {{ $product->name }} ({{ $product->sku ?? 'بدون کد' }}) - موجودی: {{ number_format($product->total_stock ?? 0) }}
+                                                                    data-name="{{ $product->name }}"
+                                                                    data-unit="{{ $product->unit ?? 'عدد' }}">
+                                                                {{ $product->name }} ({{ $product->sku ?? 'بدون کد' }}) - موجودی: {{ number_format($availableStock) }} {{ $product->unit ?? 'عدد' }}
                                                             </option>
                                                         @endforeach
                                                     </select>
@@ -179,20 +203,21 @@
                                                 </div>
                                                 <div class="mt-2 flex flex-wrap gap-2">
                                                     <small class="stock-info text-xs px-2 py-1 rounded bg-gray-100 text-gray-600 hidden"></small>
+                                                    <small class="available-info text-xs px-2 py-1 rounded bg-green-100 text-green-700 hidden"></small>
                                                     <small class="sku-info text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 hidden"></small>
                                                 </div>
                                             </div>
                                             <div class="md:col-span-2">
-                                                <label class="block text-sm font-medium text-gray-700 mb-2">تعداد</label>
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">تعداد <span class="text-red-500">*</span></label>
                                                 <input type="number" name="items[0][quantity]"
                                                        class="quantity-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                       min="1" value="1" step="0.001" required>
+                                                       min="0.001" step="0.001" value="{{ old('items.0.quantity', 1) }}" required>
                                             </div>
                                             <div class="md:col-span-3">
-                                                <label class="block text-sm font-medium text-gray-700 mb-2">قیمت واحد (تومان)</label>
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">قیمت واحد (تومان) <span class="text-red-500">*</span></label>
                                                 <input type="number" name="items[0][unit_price]"
                                                        class="price-input w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                       step="0.01" min="0" required>
+                                                       step="0.01" min="0" value="{{ old('items.0.unit_price', '') }}" required>
                                             </div>
                                             <div class="md:col-span-2">
                                                 <label class="block text-sm font-medium text-gray-700 mb-2">قیمت کل</label>
@@ -212,6 +237,15 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <!-- نمایش خطاهای آیتم‌ها -->
+                                @if($errors->has('items'))
+                                    <div class="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                                        <p class="text-red-600 text-sm">
+                                            {{ $errors->first('items') }}
+                                        </p>
+                                    </div>
+                                @endif
                             </div>
 
                             <!-- کارت محاسبات مالی -->
@@ -224,29 +258,29 @@
                                         <label class="block text-sm font-medium text-gray-700 mb-2">تخفیف</label>
                                         <div class="flex gap-2">
                                             <select id="discount_type" class="w-24 px-2 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                                <option value="percent">%</option>
-                                                <option value="amount">تومان</option>
+                                                <option value="percent" {{ old('discount_type') == 'percent' ? 'selected' : '' }}>%</option>
+                                                <option value="amount" {{ old('discount_type') == 'amount' ? 'selected' : '' }}>تومان</option>
                                             </select>
                                             <input type="number" id="discount_input"
                                                    class="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                                   min="0" step="0.1" value="0">
+                                                   min="0" step="0.1" value="{{ old('discount_value', 0) }}">
                                         </div>
-                                        <input type="hidden" id="discount" name="discount" value="0">
+                                        <input type="hidden" id="discount" name="discount" value="{{ old('discount', 0) }}">
                                         <div class="text-xs text-gray-500 mt-1" id="discount-amount">0 تومان</div>
                                     </div>
                                     <div>
                                         <label for="tax_percent" class="block text-sm font-medium text-gray-700 mb-2">مالیات (%)</label>
                                         <input type="number" id="tax_percent"
                                                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                               min="0" max="100" step="0.1" value="0">
-                                        <input type="hidden" id="tax" name="tax" value="0">
+                                               min="0" max="100" step="0.1" value="{{ old('tax_percent', 10) }}">
+                                        <input type="hidden" id="tax" name="tax" value="{{ old('tax', 0) }}">
                                         <div class="text-xs text-gray-500 mt-1" id="tax-amount">0 تومان</div>
                                     </div>
                                     <div>
                                         <label for="shipping_cost" class="block text-sm font-medium text-gray-700 mb-2">هزینه ارسال (تومان)</label>
                                         <input type="number" id="shipping_cost" name="shipping_cost"
                                                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                               step="0.01" min="0" value="0">
+                                               step="0.01" min="0" value="{{ old('shipping_cost', 0) }}">
                                     </div>
                                 </div>
                             </div>
@@ -294,17 +328,22 @@
                                 <h3 class="text-lg font-semibold text-blue-800 mb-4">
                                     اطلاعات پرداخت
                                 </h3>
-                                <div>
-                                    <label for="payment_method" class="block text-sm font-medium text-gray-700 mb-2">روش پرداخت</label>
-                                    <select name="payment_method" id="payment_method"
-                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                        <option value="">انتخاب روش پرداخت</option>
-                                        <option value="cash" {{ old('payment_method') == 'cash' ? 'selected' : '' }}>نقدی</option>
-                                        <option value="card" {{ old('payment_method') == 'card' ? 'selected' : '' }}>کارت</option>
-                                        <option value="transfer" {{ old('payment_method') == 'transfer' ? 'selected' : '' }}>حواله</option>
-                                        <option value="check" {{ old('payment_method') == 'check' ? 'selected' : '' }}>چک</option>
-                                        <option value="other" {{ old('payment_method') == 'other' ? 'selected' : '' }}>سایر</option>
-                                    </select>
+                                <div class="bg-blue-50 p-5 rounded-xl border border-blue-200">
+                                    <h3 class="text-lg font-semibold text-blue-800 mb-4">
+                                        اطلاعات پرداخت
+                                    </h3>
+                                    <div>
+                                        <label for="payment_method" class="block text-sm font-medium text-gray-700 mb-2">روش پرداخت</label>
+                                        <select name="payment_method" id="payment_method"
+                                                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                            <option value="">انتخاب روش پرداخت</option>
+                                            @foreach($paymentMethods as $value => $label)
+                                                <option value="{{ $value }}" {{ old('payment_method') == $value ? 'selected' : '' }}>
+                                                    {{ $label }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
 
@@ -380,18 +419,16 @@
             // تابع تبدیل عدد به حروف فارسی
             function numberToWords(num) {
                 if (num === 0) return 'صفر تومان';
-
                 num = Math.floor(num);
 
                 const ones = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'];
                 const tens = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'];
                 const hundreds = ['', 'یکصد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'];
                 const teens = ['ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'];
-                const scale = ['', 'هزار', 'میلیون', 'میلیارد', 'بیلیون'];
+                const scale = ['', 'هزار', 'میلیون', 'میلیارد'];
 
                 function convertGroup(n) {
                     if (n === 0) return '';
-
                     let result = '';
                     const h = Math.floor(n / 100);
                     const t = Math.floor((n % 100) / 10);
@@ -463,6 +500,11 @@
             const clearCustomer = document.getElementById('clearCustomer');
             const customerError = document.getElementById('customerError');
 
+            // اگر مشتری از قبل انتخاب شده باشد
+            @if($selectedCustomer)
+            customerSearch.classList.add('hidden');
+            @endif
+
             customerSearch.addEventListener('input', function() {
                 const searchTerm = this.value.toLowerCase().trim();
                 const options = customerSelect.querySelectorAll('option');
@@ -491,6 +533,7 @@
                                 const searchData = option.getAttribute('data-search').split(' ');
                                 const mobile = searchData.find(item => item.includes('09'));
                                 const phone = searchData.find(item => item.includes('0') && item.length === 11 && !item.includes('09'));
+                                const email = searchData.find(item => item.includes('@'));
 
                                 customerName.textContent = customerText.split('(')[0].trim();
                                 customerDetails.innerHTML = '';
@@ -499,6 +542,9 @@
                                 }
                                 if (phone) {
                                     customerDetails.innerHTML += `<div>تلفن: ${phone}</div>`;
+                                }
+                                if (email) {
+                                    customerDetails.innerHTML += `<div>ایمیل: ${email}</div>`;
                                 }
 
                                 selectedCustomerInfo.classList.remove('hidden');
@@ -556,15 +602,22 @@
                                 const div = document.createElement('div');
                                 div.className = 'px-4 py-3 hover:bg-blue-50 cursor-pointer border-b border-gray-100 transition-colors';
                                 const stock = option.getAttribute('data-stock');
+                                const available = option.getAttribute('data-available');
                                 const price = option.getAttribute('data-price');
                                 const sku = option.getAttribute('data-sku');
+                                const unit = option.getAttribute('data-unit');
 
                                 div.innerHTML = `
                                     <div class="font-medium text-gray-800">${option.getAttribute('data-name')}</div>
-                                    <div class="text-xs text-gray-500 mt-1 flex justify-between">
-                                        <span>کد: ${sku}</span>
-                                        <span>موجودی: ${formatNumber(stock)}</span>
-                                        <span>قیمت: ${formatNumber(price)} تومان</span>
+                                    <div class="text-xs text-gray-500 mt-1 space-y-1">
+                                        <div class="flex justify-between">
+                                            <span>کد: ${sku}</span>
+                                            <span>قیمت: ${formatNumber(price)} تومان</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span>موجودی کل: ${formatNumber(stock)} ${unit}</span>
+                                            <span class="${available <= 0 ? 'text-red-500' : 'text-green-500'}">موجودی قابل فروش: ${formatNumber(available)} ${unit}</span>
+                                        </div>
                                     </div>
                                 `;
                                 div.addEventListener('click', function() {
@@ -575,8 +628,10 @@
                                     // تنظیم قیمت و موجودی
                                     const price = option.getAttribute('data-price');
                                     const stock = option.getAttribute('data-stock');
+                                    const available = option.getAttribute('data-available');
                                     const sku = option.getAttribute('data-sku');
                                     const name = option.getAttribute('data-name');
+                                    const unit = option.getAttribute('data-unit');
                                     const item = productSearch.closest('.order-item');
 
                                     if (price) {
@@ -584,20 +639,27 @@
                                     }
 
                                     const stockInfo = item.querySelector('.stock-info');
+                                    const availableInfo = item.querySelector('.available-info');
                                     const skuInfo = item.querySelector('.sku-info');
                                     const productName = item.querySelector('.product-name');
 
                                     // نمایش اطلاعات موجودی
                                     if (stock) {
-                                        stockInfo.textContent = `موجودی: ${formatNumber(stock)} عدد`;
-                                        stockInfo.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700', 'bg-yellow-100', 'text-yellow-700');
+                                        stockInfo.textContent = `موجودی کل: ${formatNumber(stock)} ${unit}`;
+                                        stockInfo.classList.remove('hidden');
+                                    }
 
-                                        if (parseInt(stock) > 10) {
-                                            stockInfo.classList.add('bg-green-100', 'text-green-700');
-                                        } else if (parseInt(stock) > 0) {
-                                            stockInfo.classList.add('bg-yellow-100', 'text-yellow-700');
+                                    // نمایش موجودی قابل فروش
+                                    if (available !== null) {
+                                        availableInfo.textContent = `قابل فروش: ${formatNumber(available)} ${unit}`;
+                                        availableInfo.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700', 'bg-yellow-100', 'text-yellow-700');
+
+                                        if (parseFloat(available) > 10) {
+                                            availableInfo.classList.add('bg-green-100', 'text-green-700');
+                                        } else if (parseFloat(available) > 0) {
+                                            availableInfo.classList.add('bg-yellow-100', 'text-yellow-700');
                                         } else {
-                                            stockInfo.classList.add('bg-red-100', 'text-red-700');
+                                            availableInfo.classList.add('bg-red-100', 'text-red-700');
                                         }
                                     }
 
@@ -662,6 +724,7 @@
 
                 newItem.querySelector('.total-price').textContent = '0 تومان';
                 newItem.querySelector('.stock-info').classList.add('hidden');
+                newItem.querySelector('.available-info').classList.add('hidden');
                 newItem.querySelector('.sku-info').classList.add('hidden');
                 newItem.querySelector('.product-name').classList.add('hidden');
 

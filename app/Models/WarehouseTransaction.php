@@ -250,6 +250,8 @@ class WarehouseTransaction extends Model
             ->withPivot('quantity_used', 'unit_cost') // ستون‌های اضافی pivot
             ->withTimestamps();
     }
+
+
     // ✅ اضافه شد: رابطه با جدول pivot (برای دسترسی مستقیم)
     /**
      * جزئیات بچ‌های این تراکنش

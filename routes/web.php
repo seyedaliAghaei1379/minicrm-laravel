@@ -136,7 +136,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{id}/calculate-cost', [ProductController::class, 'calculateCost'])->name('calculate-cost');
         Route::post('{id}/check-availability', [ProductController::class, 'checkAvailability'])->name('check-availability');
     });
-
+// API برای دریافت بچ‌های محصول
+    Route::get('/api/products/{product}/batches', [ProductController::class, 'getProductBatches'])
+        ->middleware('auth')
+        ->name('api.products.batches');
     // -------------------------------------
     // 📂 دسته‌بندی‌ها (Categories)
     // -------------------------------------
@@ -147,6 +150,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('{category}/products', [ProductCategoryController::class, 'products'])
             ->name('products');
     });
+
 
     // -------------------------------------
     // 🏢 انبارها (Warehouses)
@@ -161,7 +165,6 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/{warehouse}', [WarehouseController::class, 'update'])->name('update');
         Route::delete('/{warehouse}', [WarehouseController::class, 'destroy'])->name('destroy');
 
-        // موجودی و گزارشات
         Route::get('/{warehouse}/inventory', [WarehouseController::class, 'inventory'])->name('inventory');
         Route::get('/{warehouse}/inventory-report', [WarehouseController::class, 'inventoryReport'])->name('inventory-report');
         Route::get('/{warehouse}/batches', [WarehouseController::class, 'batches'])->name('batches');
@@ -187,7 +190,7 @@ Route::middleware(['auth'])->group(function () {
     // -------------------------------------
     // 📊 موجودی و بچ‌ها (Inventory & Batches)
     // -------------------------------------
-//    Route::resource('inventories', InventoryController::class)->only(['index', 'show']);
+    //    Route::resource('inventories', InventoryController::class)->only(['index', 'show']);
 
     // مدیریت بچ‌ها
 
@@ -216,22 +219,17 @@ Route::middleware(['auth'])->group(function () {
             ->name('warehouse-batches');
     });
 
-// Resource routes
+    // Resource routes
     Route::resource('inventories-batches', InventoryBatchController::class);
 
-    // -------------------------------------
     // 🔄 تراکنش‌های انبار (Warehouse Transactions)
     // -------------------------------------
-    // -------------------------------------
-// 🔄 تراکنش‌های انبار (Warehouse Transactions)
-// -------------------------------------
     Route::prefix('warehouse-transactions')->name('warehouse-transactions.')->group(function () {
-
         // 📋 لیست و جزئیات
         Route::get('/', [WarehouseTransactionController::class, 'index'])->name('index');
         Route::get('/{transaction}', [WarehouseTransactionController::class, 'show'])->name('show');
 
-        // 🎯 عملیات تراکنش (فقط POST - فرم‌ها در warehouses هستند)
+        // 🎯 عملیات تراکنش
         Route::post('/receive', [WarehouseTransactionController::class, 'receive'])->name('receive');
         Route::post('/issue', [WarehouseTransactionController::class, 'issue'])->name('issue');
         Route::post('/transfer', [WarehouseTransactionController::class, 'transfer'])->name('transfer');
@@ -339,8 +337,28 @@ Route::middleware(['auth'])->group(function () {
         Route::post('read-all', [DashboardController::class, 'markAllAsRead'])->name('read-all');
     });
 
-
-
+    Route::get('/warehouse/orders', [OrderController::class, 'warehouseOrders'])
+        ->name('warehouse.orders');
+    Route::get('/orders/{order}/prepare', [OrderController::class, 'prepareForm'])
+        ->name('orders.prepare-form');
+    Route::post('/orders/{order}/prepare', [OrderController::class, 'markAsPrepared'])
+        ->name('orders.prepare');
+    Route::get('/orders/{order}/package', [OrderController::class, 'packageForm'])
+        ->name('orders.package-form');
+    Route::post('/orders/{order}/mark-ready', [OrderController::class, 'markAsReady'])
+        ->name('orders.mark-ready');
+    Route::get('/orders/{order}/ship', [OrderController::class, 'shipForm'])
+        ->name('orders.ship-form');
+    Route::post('/orders/{order}/ship', [OrderController::class, 'markAsShipped'])
+        ->name('orders.ship');
+    Route::post('/orders/{order}/deliver', [OrderController::class, 'markAsDelivered'])
+        ->name('orders.deliver');
+    Route::get('/warehouse/dashboard', [WarehouseController::class, 'dashboard'])
+        ->name('warehouse.dashboard');
+    Route::get('/orders/{order}/status-history', [OrderController::class, 'statusHistory'])
+        ->name('orders.status-history');
+    Route::post('/orders/{order}/assign', [OrderController::class, 'assignToUser'])
+        ->name('orders.assign');
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';

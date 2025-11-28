@@ -156,19 +156,6 @@
                         </select>
                     </div>
 
-                    <!-- وضعیت پرداخت -->
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">وضعیت پرداخت</label>
-                        <select name="payment_status"
-                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                            <option value="">همه وضعیت‌ها</option>
-                            <option value="pending" {{ request('payment_status') == 'pending' ? 'selected' : '' }}>در انتظار پرداخت</option>
-                            <option value="paid" {{ request('payment_status') == 'paid' ? 'selected' : '' }}>پرداخت شده</option>
-                            <option value="failed" {{ request('payment_status') == 'failed' ? 'selected' : '' }}>ناموفق</option>
-                            <option value="refunded" {{ request('payment_status') == 'refunded' ? 'selected' : '' }}>مرجوع شده</option>
-                        </select>
-                    </div>
-
                     <!-- مشتری -->
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">مشتری</label>
@@ -178,6 +165,20 @@
                             @foreach($customers ?? [] as $customer)
                                 <option value="{{ $customer->id }}" {{ request('customer_id') == $customer->id ? 'selected' : '' }}>
                                     {{ $customer->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <!-- انبار -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">انبار</label>
+                        <select name="warehouse_id"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">همه انبارها</option>
+                            @foreach($warehouses ?? [] as $warehouse)
+                                <option value="{{ $warehouse->id }}" {{ request('warehouse_id') == $warehouse->id ? 'selected' : '' }}>
+                                    {{ $warehouse->name }}
                                 </option>
                             @endforeach
                         </select>
@@ -203,17 +204,27 @@
                                    value="{{ request('date_to') }}">
                         </div>
 
-                        <!-- انبار -->
+                        <!-- مرتب‌سازی -->
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">انبار</label>
-                            <select name="warehouse_id"
+                            <label class="block text-sm font-medium text-gray-700 mb-1">مرتب‌سازی بر اساس</label>
+                            <select name="sort_by"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                <option value="">همه انبارها</option>
-                                @foreach($warehouses ?? [] as $warehouse)
-                                    <option value="{{ $warehouse->id }}" {{ request('warehouse_id') == $warehouse->id ? 'selected' : '' }}>
-                                        {{ $warehouse->name }}
-                                    </option>
-                                @endforeach
+                                <option value="ordered_at" {{ request('sort_by', 'ordered_at') == 'ordered_at' ? 'selected' : '' }}>تاریخ سفارش</option>
+                                <option value="order_number" {{ request('sort_by') == 'order_number' ? 'selected' : '' }}>شماره سفارش</option>
+                                <option value="final_price" {{ request('sort_by') == 'final_price' ? 'selected' : '' }}>مبلغ نهایی</option>
+                                <option value="status" {{ request('sort_by') == 'status' ? 'selected' : '' }}>وضعیت</option>
+                                <option value="created_at" {{ request('sort_by') == 'created_at' ? 'selected' : '' }}>تاریخ ایجاد</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- جهت مرتب‌سازی -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">جهت مرتب‌سازی</label>
+                            <select name="sort_dir"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                <option value="desc" {{ request('sort_dir', 'desc') == 'desc' ? 'selected' : '' }}>نزولی (جدیدترین)</option>
+                                <option value="asc" {{ request('sort_dir') == 'asc' ? 'selected' : '' }}>صعودی (قدیمی‌ترین)</option>
                             </select>
                         </div>
                     </div>
@@ -268,19 +279,19 @@
                             مشتری
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onclick="sortTable(2)">
-                            تعداد آیتم
+                            انبار
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onclick="sortTable(3)">
-                            مبلغ کل
+                            مبلغ نهایی
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onclick="sortTable(4)">
-                            وضعیت
+                            وضعیت سفارش
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onclick="sortTable(5)">
-                            پرداخت
+                            وضعیت انبار
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer" onclick="sortTable(6)">
-                            تاریخ
+                            تاریخ سفارش
                         </th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                             عملیات
@@ -311,29 +322,23 @@
                                     </div>
                                     <div class="mr-4">
                                         <div class="text-sm font-medium text-gray-900">{{ $order->customer->name ?? 'نامشخص' }}</div>
-                                        @if($order->customer->company_name ?? false)
-                                            <div class="text-sm text-gray-500">{{ $order->customer->company_name }}</div>
+                                        @if($order->customer->phone ?? false)
+                                            <div class="text-sm text-gray-500">{{ $order->customer->phone }}</div>
                                         @endif
                                     </div>
                                 </div>
                             </td>
 
-                            <!-- تعداد آیتم‌ها -->
+                            <!-- انبار -->
                             <td class="px-4 py-4 whitespace-nowrap">
-                                <div class="text-center">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                        {{ $order->items_count ?? 0 }} آیتم
-                                    </span>
-                                    <div class="text-xs text-gray-500 mt-1">
-                                        {{ $order->items->sum('quantity') ?? 0 }} عدد
-                                    </div>
-                                </div>
+                                <div class="text-sm text-gray-900">{{ $order->warehouse->name ?? 'نامشخص' }}</div>
+                                <div class="text-xs text-gray-500">انبار</div>
                             </td>
 
-                            <!-- مبلغ کل -->
+                            <!-- مبلغ نهایی -->
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="text-sm font-semibold text-gray-900">
-                                    {{ number_format($order->total_price ?? $order->final_price ?? 0) }}
+                                    {{ number_format($order->final_price) }}
                                 </div>
                                 <div class="text-xs text-gray-500">تومان</div>
                             </td>
@@ -361,43 +366,41 @@
                                     $text = $statusTexts[$order->status] ?? 'نامشخص';
                                 @endphp
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $color }}-100 text-{{ $color }}-800">
-                                    <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                    </svg>
                                     {{ $text }}
                                 </span>
                             </td>
 
-                            <!-- وضعیت پرداخت -->
+                            <!-- وضعیت انبار -->
                             <td class="px-4 py-4 whitespace-nowrap">
                                 @php
-                                    $paymentColors = [
+                                    $warehouseStatusColors = [
                                         'pending' => 'yellow',
-                                        'paid' => 'green',
-                                        'failed' => 'red',
-                                        'refunded' => 'purple'
+                                        'preparing' => 'blue',
+                                        'ready_to_ship' => 'purple',
+                                        'shipped' => 'indigo',
+                                        'delivered' => 'green',
+                                        'cancelled' => 'red'
                                     ];
-                                    $paymentTexts = [
-                                        'pending' => 'در انتظار پرداخت',
-                                        'paid' => 'پرداخت شده',
-                                        'failed' => 'ناموفق',
-                                        'refunded' => 'مرجوع شده'
+                                    $warehouseStatusTexts = [
+                                        'pending' => 'در انتظار',
+                                        'preparing' => 'در حال آماده‌سازی',
+                                        'ready_to_ship' => 'آماده ارسال',
+                                        'shipped' => 'ارسال شده',
+                                        'delivered' => 'تحویل داده شده',
+                                        'cancelled' => 'لغو شده'
                                     ];
-                                    $pColor = $paymentColors[$order->payment_status] ?? 'gray';
-                                    $pText = $paymentTexts[$order->payment_status] ?? 'نامشخص';
+                                    $wColor = $warehouseStatusColors[$order->warehouse_status] ?? 'gray';
+                                    $wText = $warehouseStatusTexts[$order->warehouse_status] ?? 'نامشخص';
                                 @endphp
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $pColor }}-100 text-{{ $pColor }}-800">
-                                    <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                    </svg>
-                                    {{ $pText }}
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $wColor }}-100 text-{{ $wColor }}-800">
+                                    {{ $wText }}
                                 </span>
                             </td>
 
                             <!-- تاریخ -->
                             <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
-                                <div>{{ $order->created_at->format('Y/m/d') }}</div>
-                                <div class="text-xs text-gray-500">{{ $order->created_at->format('H:i') }}</div>
+                                <div>{{ $order->ordered_at->format('Y/m/d') }}</div>
+                                <div class="text-xs text-gray-500">{{ $order->ordered_at->format('H:i') }}</div>
                             </td>
 
                             <!-- عملیات -->
@@ -413,8 +416,8 @@
                                         </svg>
                                     </a>
 
-                                    <!-- ویرایش -->
-                                    @if(in_array($order->status, ['draft', 'pending']))
+                                    <!-- ویرایش - فقط برای سفارشات pending -->
+                                    @if($order->status === 'pending')
                                         <a href="{{ route('orders.edit', $order->id) }}"
                                            class="text-yellow-600 hover:text-yellow-900 bg-yellow-50 hover:bg-yellow-100 p-2 rounded-lg transition-colors"
                                            title="ویرایش">
@@ -424,7 +427,7 @@
                                         </a>
                                     @endif
 
-                                    <!-- چاپ -->
+                                    <!-- چاپ فاکتور -->
                                     <a href="{{ route('orders.print', $order->id) }}" target="_blank"
                                        class="text-green-600 hover:text-green-900 bg-green-50 hover:bg-green-100 p-2 rounded-lg transition-colors"
                                        title="چاپ فاکتور">
@@ -443,18 +446,48 @@
                                         </button>
 
                                         <div class="absolute left-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-10">
-                                            <div class="py-1">
-                                                <!-- گزارش سود -->
-                                                <a href="{{ route('orders.profit', $order->id) }}"
-                                                   class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors">
-                                                    گزارش سود
-                                                </a>
+                                            <div class="py-1 z-50">
+                                                <!-- تایید سفارش -->
+                                                @if($order->status === 'pending')
+                                                    <form action="{{ route('orders.confirm', $order->id) }}" method="POST" class="block">
+                                                        @csrf
+                                                        <button type="submit"
+                                                                class="w-full text-right px-4 py-2 text-sm text-red-700 hover:bg-red-100 transition-colors"
+                                                                onclick="return confirm('آیا از تایید این سفارش اطمینان دارید؟')">
+                                                            تایید سفارش
+                                                        </button>
+                                                    </form>
+                                                @endif
+
+                                                <!-- لغو سفارش -->
+                                                @if(in_array($order->status, ['confirmed', 'processing', 'preparing']))
+                                                    <form action="{{ route('orders.cancel', $order->id) }}" method="POST" class="block">
+                                                        @csrf
+                                                        <button type="submit"
+                                                                class="w-full text-right px-4 py-2 text-sm text-red-700 hover:bg-red-100 transition-colors"
+                                                                onclick="return confirm('آیا از لغو این سفارش اطمینان دارید؟')">
+                                                            لغو سفارش
+                                                        </button>
+                                                    </form>
+                                                @endif
+
+                                                <!-- ارسال سفارش -->
+                                                @if($order->warehouse_status === 'ready_to_ship')
+                                                    <form action="{{ route('orders.ship', $order->id) }}" method="POST" class="block">
+                                                        @csrf
+                                                        <button type="submit"
+                                                                class="w-full text-right px-4 py-2 text-sm text-blue-700 hover:bg-blue-100 transition-colors"
+                                                                onclick="return confirm('آیا از ارسال این سفارش اطمینان دارید؟')">
+                                                            ثبت ارسال
+                                                        </button>
+                                                    </form>
+                                                @endif
                                             </div>
                                         </div>
                                     </div>
 
-                                    <!-- حذف -->
-                                    @if(in_array($order->status, ['draft', 'cancelled']))
+                                    <!-- حذف - فقط برای سفارشات pending -->
+                                    @if($order->status === 'pending')
                                         <form action="{{ route('orders.destroy', $order->id) }}" method="POST" class="inline">
                                             @csrf
                                             @method('DELETE')
@@ -532,41 +565,6 @@
                     window.location.href = url.toString();
                 });
             }
-
-            // مرتب‌سازی جدول
-            window.sortTable = function(columnIndex) {
-                const table = document.getElementById('orders-table');
-                const tbody = table.querySelector('tbody');
-                const rows = Array.from(tbody.querySelectorAll('tr'));
-                const isAscending = !table.dataset.sortAscending || table.dataset.sortAscending === 'false';
-
-                rows.sort((a, b) => {
-                    const aText = a.cells[columnIndex].textContent.trim();
-                    const bText = b.cells[columnIndex].textContent.trim();
-
-                    // مقایسه اعداد
-                    const aNum = parseFloat(aText.replace(/[^\d.-]/g, ''));
-                    const bNum = parseFloat(bText.replace(/[^\d.-]/g, ''));
-
-                    if (!isNaN(aNum) && !isNaN(bNum)) {
-                        return isAscending ? aNum - bNum : bNum - aNum;
-                    }
-
-                    // مقایسه رشته‌ها
-                    return isAscending
-                        ? aText.localeCompare(bText, 'fa')
-                        : bText.localeCompare(aText, 'fa');
-                });
-
-                // حذف ردیف‌های موجود
-                rows.forEach(row => tbody.removeChild(row));
-
-                // اضافه کردن ردیف‌های مرتب شده
-                rows.forEach(row => tbody.appendChild(row));
-
-                // ذخیره وضعیت مرتب‌سازی
-                table.dataset.sortAscending = isAscending;
-            };
 
             // تابع خروجی Excel
             window.exportOrders = function() {

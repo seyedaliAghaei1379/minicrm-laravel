@@ -216,7 +216,7 @@ class Product extends Model
     {
         return (float)$this->currentInventory()
             ->where('warehouse_id', $warehouseId)
-            ->sum('quantity');
+            ->sum('physical_quantity');
     }
 
     /**

@@ -53,6 +53,43 @@
         .animate-toast-slide {
             animation: toast-slide 0.4s ease forwards;
         }
+
+        /* استایل‌های منوی تودرتو */
+        .submenu {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+
+        .submenu.open {
+            max-height: 500px;
+        }
+
+        .menu-item.has-submenu > a::after {
+            content: '';
+            width: 0.5rem;
+            height: 0.5rem;
+            border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor;
+            transform: rotate(45deg);
+            transition: transform 0.3s ease;
+            margin-right: auto;
+            margin-left: 0.5rem;
+        }
+
+        .menu-item.has-submenu.open > a::after {
+            transform: rotate(-135deg);
+        }
+
+        .submenu-item {
+            padding-right: 2.5rem;
+            font-size: 0.875rem;
+        }
+
+        .active-submenu {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-right: 3px solid white;
+        }
     </style>
 </head>
 <body class="font-sans antialiased bg-gradient-to-br from-zinc-100 to-gray-200">
@@ -119,31 +156,74 @@
                     <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مدیریت CRM</p>
 
                     @if(Auth::user()->hasPermission('view customers'))
-                        <a href="{{ route('customers.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('customers.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                            </svg>
-                            <span>مشتریان</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('customers.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                    </svg>
+                                    <span>مشتریان</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('customers.*') ? 'open' : '' }}">
+                                <a href="{{ route('customers.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('customers.index') ? 'active-submenu' : '' }}">
+                                    <span>لیست مشتریان</span>
+                                </a>
+                                <a href="{{ route('customers.create') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('customers.create') ? 'active-submenu' : '' }}">
+                                    <span>مشتری جدید</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
 
                     @if(Auth::user()->hasPermission('view orders'))
-                        <a href="{{ route('orders.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('orders.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                            </svg>
-                            <span>سفارشات</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('orders.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                    </svg>
+                                    <span>سفارشات</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('orders.*') ? 'open' : '' }}">
+                                <a href="{{ route('orders.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('orders.index') ? 'active-submenu' : '' }}">
+                                    <span>لیست سفارشات</span>
+                                </a>
+                                <a href="{{ route('orders.create') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('orders.create') ? 'active-submenu' : '' }}">
+                                    <span>سفارش جدید</span>
+                                </a>
+                                <a href="{{ route('warehouse.orders') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('warehouse.orders') ? 'active-submenu' : '' }}">
+                                    <span>سفارشات انبار</span>
+                                </a>
+                            </div>
+                        </div>
 
-                        <a href="{{ route('proforma-invoices.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('proforma-invoices.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                            </svg>
-                            <span>پیش‌فاکتورها</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('proforma-invoices.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                                    </svg>
+                                    <span>پیش‌فاکتورها</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('proforma-invoices.*') ? 'open' : '' }}">
+                                <a href="{{ route('proforma-invoices.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('proforma-invoices.index') ? 'active-submenu' : '' }}">
+                                    <span>لیست پیش‌فاکتورها</span>
+                                </a>
+                                <a href="{{ route('proforma-invoices.create') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('proforma-invoices.create') ? 'active-submenu' : '' }}">
+                                    <span>پیش‌فاکتور جدید</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
                 </div>
             @endif
@@ -154,57 +234,96 @@
                     <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">محصولات و انبار</p>
 
                     @if(Auth::user()->hasPermission('view products'))
-                        <a href="{{ route('products.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('products.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
-                            </svg>
-                            <span>محصولات</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('products.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                                    </svg>
+                                    <span>محصولات</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('products.*') ? 'open' : '' }}">
+                                <a href="{{ route('products.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('products.index') ? 'active-submenu' : '' }}">
+                                    <span>لیست محصولات</span>
+                                </a>
+                                <a href="{{ route('products.create') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('products.create') ? 'active-submenu' : '' }}">
+                                    <span>محصول جدید</span>
+                                </a>
+                                <a href="{{ route('products.low-stock') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('products.low-stock') ? 'active-submenu' : '' }}">
+                                    <span>موجودی کم</span>
+                                </a>
+                                <a href="{{ route('products.trashed') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('products.trashed') ? 'active-submenu' : '' }}">
+                                    <span>محصولات حذف شده</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
 
-                    @if(Auth::user()->hasPermission('view categories'))
-                        <a href="{{ route('categories.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('categories.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
-                            </svg>
-                            <span>دسته‌بندی‌ها</span>
-                        </a>
+                    @if(Auth::user()->hasPermission('view categories') || true)
+                        <div class="menu-item has-submenu {{ request()->routeIs('categories.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path>
+                                    </svg>
+                                    <span>دسته‌بندی‌ها</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('categories.*') ? 'open' : '' }}">
+                                <a href="{{ route('categories.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('categories.index') ? 'active-submenu' : '' }}">
+                                    <span>لیست دسته‌بندی‌ها</span>
+                                </a>
+                                <a href="{{ route('categories.create') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('categories.create') ? 'active-submenu' : '' }}">
+                                    <span>دسته‌بندی جدید</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
 
                     @if(Auth::user()->hasPermission('view inventories'))
-{{--                        <a href="{{ route('inventories.index') }}" onclick="closeSidebarOnMobile()"--}}
-{{--                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventories.*') ? 'bg-blue-700' : '' }}">--}}
-{{--                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">--}}
-{{--                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>--}}
-{{--                            </svg>--}}
-{{--                            <span>موجودی انبار</span>--}}
-{{--                        </a>--}}
-
-                        <a href="{{ route('warehouses.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('warehouses.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"></path>
-                            </svg>
-                            <span>انبارها</span>
-                        </a>
-
-                        <a href="{{ route('warehouse-transactions.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('warehouse-transactions.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-                            </svg>
-                            <span>تراکنش‌های انبار</span>
-                        </a>
-
-                        <a href="{{ route('inventories-batches.index') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('inventories-batches.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path>
-                            </svg>
-                            <span>بچ‌های موجودی</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('warehouses.*') || request()->routeIs('warehouse-transactions.*') || request()->routeIs('inventories-batches.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"></path>
+                                    </svg>
+                                    <span>مدیریت انبار</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('warehouses.*') || request()->routeIs('warehouse-transactions.*') || request()->routeIs('inventories-batches.*') ? 'open' : '' }}">
+                                <a href="{{ route('warehouses.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('warehouses.index') ? 'active-submenu' : '' }}">
+                                    <span>انبارها</span>
+                                </a>
+                                <a href="{{ route('warehouse.dashboard') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('warehouse.dashboard') ? 'active-submenu' : '' }}">
+                                    <span>داشبورد انبار</span>
+                                </a>
+                                <a href="{{ route('warehouse-transactions.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('warehouse-transactions.index') ? 'active-submenu' : '' }}">
+                                    <span>تراکنش‌های انبار</span>
+                                </a>
+                                <a href="{{ route('inventories-batches.index') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('inventories-batches.index') ? 'active-submenu' : '' }}">
+                                    <span>بچ‌های موجودی</span>
+                                </a>
+                                <a href="{{ route('inventories-batches.expiring') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('inventories-batches.expiring') ? 'active-submenu' : '' }}">
+                                    <span>بچ‌های در حال انقضا</span>
+                                </a>
+                                <a href="{{ route('inventories-batches.low-stock') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('inventories-batches.low-stock') ? 'active-submenu' : '' }}">
+                                    <span>موجودی کم</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
 
                     @if(Auth::user()->hasPermission('view suppliers'))
@@ -236,13 +355,50 @@
                     @endif
 
                     @if(Auth::user()->hasPermission('view reports'))
-                        <a href="{{ route('reports.sales') }}" onclick="closeSidebarOnMobile()"
-                           class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('reports.*') ? 'bg-blue-700' : '' }}">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                            </svg>
-                            <span>گزارشات</span>
-                        </a>
+                        <div class="menu-item has-submenu {{ request()->routeIs('reports.*') ? 'open' : '' }}">
+                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                                    </svg>
+                                    <span>گزارشات</span>
+                                </div>
+                            </a>
+                            <div class="submenu {{ request()->routeIs('reports.*') ? 'open' : '' }}">
+                                <a href="{{ route('reports.sales') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.sales') ? 'active-submenu' : '' }}">
+                                    <span>گزارش فروش</span>
+                                </a>
+                                <a href="{{ route('reports.inventories') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.inventories') ? 'active-submenu' : '' }}">
+                                    <span>گزارش موجودی</span>
+                                </a>
+                                <a href="{{ route('reports.profit-loss') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.profit-loss') ? 'active-submenu' : '' }}">
+                                    <span>سود و زیان</span>
+                                </a>
+                                <a href="{{ route('reports.customers') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.customers') ? 'active-submenu' : '' }}">
+                                    <span>گزارش مشتریان</span>
+                                </a>
+                                <a href="{{ route('reports.payments') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.payments') ? 'active-submenu' : '' }}">
+                                    <span>گزارش پرداخت‌ها</span>
+                                </a>
+                                <a href="{{ route('reports.expiring-batches') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.expiring-batches') ? 'active-submenu' : '' }}">
+                                    <span>بچ‌های منقضی</span>
+                                </a>
+                                <a href="{{ route('reports.low-stock') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.low-stock') ? 'active-submenu' : '' }}">
+                                    <span>موجودی کم</span>
+                                </a>
+                                <a href="{{ route('reports.product-movement') }}" onclick="closeSidebarOnMobile()"
+                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('reports.product-movement') ? 'active-submenu' : '' }}">
+                                    <span>حرکت محصولات</span>
+                                </a>
+                            </div>
+                        </div>
                     @endif
                 </div>
             @endif
@@ -273,6 +429,24 @@
                     @endif
                 </div>
             @endif
+
+            <!-- Notifications -->
+            <a href="{{ route('notifications.index') }}" onclick="closeSidebarOnMobile()"
+               class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('notifications.*') ? 'bg-blue-700' : '' }}">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-5 5v-5zM4.93 4.93l9.07 9.07-9.07 9.07L4.93 4.93z"></path>
+                </svg>
+                <span>اعلان‌ها</span>
+            </a>
+
+            <!-- Profile -->
+            <a href="{{ route('profile.edit') }}" onclick="closeSidebarOnMobile()"
+               class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('profile.*') ? 'bg-blue-700' : '' }}">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                </svg>
+                <span>پروفایل</span>
+            </a>
 
             <!-- Logout -->
             <form method="POST" action="{{ route('logout') }}" class="mt-6 pt-4 border-t border-blue-400/30">
@@ -315,7 +489,7 @@
         </header>
 
         <!-- Page Content -->
-        <main class="flex-1 overflow-y-auto p-5">
+        <main class="flex-1 overflow-y-auto p-2 md:p-5 max-w-[100vw]">
             <!-- Alerts -->
             @if(session('success'))
                 <div class="mb-4 bg-green-50 border-r-4 border-green-500 text-green-700 p-3 rounded-lg shadow-sm">
@@ -386,6 +560,35 @@
     function closeSidebarOnMobile() {
         if (window.innerWidth < 1024) closeSidebar();
     }
+
+    // Toggle Submenu
+    function toggleSubmenu(menuItem) {
+        menuItem.classList.toggle('open');
+        const submenu = menuItem.querySelector('.submenu');
+        if (submenu) {
+            if (menuItem.classList.contains('open')) {
+                submenu.classList.add('open');
+            } else {
+                submenu.classList.remove('open');
+            }
+        }
+    }
+
+    // Auto-open submenus for active routes
+    document.addEventListener('DOMContentLoaded', function() {
+        // Open submenus that contain active items
+        const activeSubmenuItems = document.querySelectorAll('.active-submenu');
+        activeSubmenuItems.forEach(item => {
+            let parent = item.closest('.menu-item.has-submenu');
+            if (parent) {
+                parent.classList.add('open');
+                const submenu = parent.querySelector('.submenu');
+                if (submenu) {
+                    submenu.classList.add('open');
+                }
+            }
+        });
+    });
 
     // Initialize Persian DatePicker
     $(document).ready(function() {

@@ -235,10 +235,10 @@
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">#</th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">مشتری</th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">تماس</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">سفارشات</th>
+                        <th class="px-2 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">سفارشات</th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">مانده حساب</th>
                         <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">وضعیت</th>
-                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">عملیات</th>
+                        <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">عملیات</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200">
@@ -289,8 +289,8 @@
                                     @endif
                                 </div>
                             </td>
-                            <td class="px-4 py-4 whitespace-nowrap">
-                                <div class="text-center">
+                            <td class=" py-4 whitespace-nowrap">
+                                <div class="text-right">
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                                     {{ $customer->orders_count }} سفارش
                                 </span>
@@ -298,15 +298,18 @@
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="flex flex-col gap-1">
-                                <span class="text-sm font-medium {{ $customer->balance >= 0 ? 'text-green-600' : 'text-red-600' }}">
-                                    {{ number_format($customer->balance) }} تومان
+                                <span class=" text-sm font-medium {{ $customer->balance >= 0 ? 'text-green-600' : 'text-red-600' }}">
+                                    <span dir="ltr">{{ number_format($customer->balance) }}</span>
+                                    <span class="text-xs inline-block pr-1">
+                                    تومان
+                                    </span>
                                 </span>
                                     @if($customer->credit_limit > 0)
                                         <span class="text-xs text-gray-500">
                                         سقف: {{ number_format($customer->credit_limit) }}
                                     </span>
                                     @endif
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium max-w-fit
                                         {{ $customer->credit_status == 'healthy' ? 'bg-green-100 text-green-800' :
                                            ($customer->credit_status == 'in_debt' ? 'bg-orange-100 text-orange-800' :
                                            'bg-red-100 text-red-800') }}">
@@ -317,7 +320,7 @@
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
                                 <div class="flex flex-col gap-1">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium max-w-fit
                                         {{ $customer->status == 'active' ? 'bg-green-100 text-green-800' :
                                            ($customer->status == 'inactive' ? 'bg-gray-100 text-gray-800' :
                                            'bg-red-100 text-red-800') }}">

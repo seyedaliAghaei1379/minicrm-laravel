@@ -88,3 +88,9 @@ select {
     padding-left: 2.5rem !important;
     padding-right: 0.75rem !important;
 }
+
+
+
+.grid-cols-1 {
+    grid-template-columns: repeat(1, minmax(0, 1fr)) ;
+}

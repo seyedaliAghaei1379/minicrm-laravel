@@ -15,7 +15,14 @@ return new class extends Migration
 
             // موجودی فیزیکی (برای انباردار - بدون قیمت)
             $table->decimal('physical_quantity', 15, 3)->default(0)
-                ->comment('موجودی فیزیکی');
+                ->comment('موجودی فیزیکی کل');
+
+            // ✅ موجودی رزرو شده
+            $table->decimal('reserved_quantity', 15, 3)->default(0)
+                ->comment('موجودی رزرو شده برای سفارشات');
+
+            // ✅ موجودی قابل فروش (محاسباتی)
+            // available_quantity = physical_quantity - reserved_quantity
 
             // ارزش مالی (فقط برای نقش مالی)
             $table->decimal('total_value', 15, 2)->default(0)

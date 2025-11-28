@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Supplier;
@@ -9,6 +10,7 @@ use App\Models\Warehouse;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -510,4 +512,113 @@ class ProductController extends Controller
             'requested_quantity' => $validated['quantity'],
         ]);
     }
+    /**
+     * دریافت بچ‌های موجود محصول برای صدور کالا (AJAX)
+     *
+     * @param Product $product
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getProductBatches(Product $product, Request $request)
+    {
+        try {
+            $warehouseId = $request->input('warehouse_id');
+
+            Log::info('دریافت بچ‌های محصول', [
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'warehouse_id' => $warehouseId,
+                'request_data' => $request->all()
+            ]);
+
+            if (!$warehouseId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'شناسه انبار الزامی است.',
+                ], 400);
+            }
+
+            // بررسی وجود انبار
+            $warehouse = Warehouse::find($warehouseId);
+            if (!$warehouse) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'انبار مورد نظر یافت نشد.',
+                ], 404);
+            }
+
+            // دریافت بچ‌های موجود با FIFO
+            $batches = InventoryBatch::where('product_id', $product->id)
+                ->where('warehouse_id', $warehouseId)
+                ->where('remaining_quantity', '>', 0)
+                ->orderBy('received_date', 'asc')
+                ->orderBy('id', 'asc')
+                ->get()
+                ->map(function ($batch) {
+                    return [
+                        'id' => $batch->id,
+                        'batch_number' => $batch->batch_number,
+                        'remaining_quantity' => (float) $batch->remaining_quantity,
+                        'unit_cost' => (float) $batch->unit_cost,
+                        'received_date' => $batch->received_date->format('Y-m-d'),
+                        'expiry_date' => $batch->expiry_date ? $batch->expiry_date->format('Y-m-d') : null,
+                        'supplier_name' => $batch->supplier->name ?? 'نامشخص',
+                    ];
+                });
+
+            // محاسبه موجودی کل
+            $totalStock = $batches->sum('remaining_quantity');
+
+            // محاسبه میانگین هزینه (Weighted Average)
+            $totalCost = $batches->sum(function ($batch) {
+                return $batch['remaining_quantity'] * $batch['unit_cost'];
+            });
+
+            $averageCost = $totalStock > 0 ? $totalCost / $totalStock : 0;
+
+            $responseData = [
+                'success' => true,
+                'data' => [
+                    'batches' => $batches,
+                    'total_stock' => round($totalStock, 3),
+                    'average_cost' => round($averageCost, 2),
+                    'total_value' => round($totalCost, 2),
+                    'product' => [
+                        'id' => $product->id,
+                        'name' => $product->name,
+                        'unit' => $product->unit,
+                        'price' => $product->price,
+                    ],
+                    'warehouse' => [
+                        'id' => $warehouse->id,
+                        'name' => $warehouse->name,
+                    ]
+                ],
+            ];
+
+            Log::info('پاسخ بچ‌های محصول', [
+                'product_id' => $product->id,
+                'total_batches' => count($batches),
+                'total_stock' => $totalStock,
+                'average_cost' => $averageCost
+            ]);
+
+            return response()->json($responseData);
+
+        } catch (\Exception $e) {
+            Log::error('خطا در دریافت بچ‌های محصول', [
+                'product_id' => $product->id,
+                'warehouse_id' => $request->input('warehouse_id'),
+                'error_message' => $e->getMessage(),
+                'error_trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'خطا در دریافت اطلاعات بچ‌ها: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+
 }
