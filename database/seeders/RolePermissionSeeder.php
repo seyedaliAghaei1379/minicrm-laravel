@@ -34,6 +34,9 @@ class RolePermissionSeeder extends Seeder
             'reports' => ['view', 'export'],
             'roles' => ['view', 'manage'],
             'users' => ['view', 'create', 'edit', 'delete', 'assign_roles'],
+            // 🆕 اضافه کردن ماژول‌های جدید
+            'payments' => ['view', 'create', 'edit', 'delete', 'manage'],
+            'installments' => ['view', 'create', 'edit', 'delete', 'manage'],
         ];
 
         // ===============================
@@ -100,6 +103,9 @@ class RolePermissionSeeder extends Seeder
                 'view proformas', 'create proformas', 'edit proformas', 'delete proformas',
                 'convert proformas', 'print proformas',
                 'view reports', 'export reports',
+                // 🆕 اضافه کردن دسترسی‌های مالی برای مدیر فروش
+                'view payments', 'create payments',
+                'view installments', 'create installments',
             ])->pluck('id')
         );
 
@@ -123,6 +129,9 @@ class RolePermissionSeeder extends Seeder
                 'view reports', 'export reports',
                 'view orders',
                 'view proformas', 'view suppliers',
+                // 🆕 اضافه کردن دسترسی‌های کامل مالی برای حسابدار
+                'view payments', 'create payments', 'edit payments', 'delete payments', 'manage payments',
+                'view installments', 'create installments', 'edit installments', 'delete installments', 'manage installments',
             ])->pluck('id')
         );
 

@@ -94,3 +94,12 @@ select {
 .grid-cols-1 {
     grid-template-columns: repeat(1, minmax(0, 1fr)) ;
 }
+
+input[type="number"] {
+    -moz-appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}

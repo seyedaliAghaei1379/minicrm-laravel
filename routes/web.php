@@ -10,6 +10,10 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ProformaInvoiceController;
+use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\InstallmentController;
+use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\PaymentController;
 
 // ✨ کنترلرهای FIFO
 use App\Http\Controllers\InventoryBatchController;
@@ -82,34 +86,85 @@ Route::middleware(['auth'])->group(function () {
     // 📦 سفارشات (Orders)
     // -------------------------------------
     Route::prefix('orders')->name('orders.')->group(function () {
-        Route::post('{order}/update-status', [OrderController::class, 'updateStatus'])
-            ->name('update-status');
-        Route::post('{order}/update-payment-status', [OrderController::class, 'updatePaymentStatus'])
-            ->name('update-payment-status');
-        Route::get('{order}/print', [OrderController::class, 'printInvoice'])
-            ->name('print');
+        // CRUD اصلی
+        Route::get('/', [OrderController::class, 'index'])->name('index');
+        Route::get('/create', [OrderController::class, 'create'])->name('create');
+        Route::post('/', [OrderController::class, 'store'])->name('store');
+        Route::get('/{order}', [OrderController::class, 'show'])->name('show');
+        Route::get('/{order}/edit', [OrderController::class, 'edit'])->name('edit');
+        Route::put('/{order}', [OrderController::class, 'update'])->name('update');
+        Route::delete('/{order}', [OrderController::class, 'destroy'])->name('destroy');
 
-        // 🆕 متدهای Service Layer
-        Route::post('{order}/confirm', [OrderController::class, 'confirm'])
-            ->name('confirm');
-        Route::post('{order}/process', [OrderController::class, 'process'])
-            ->name('process');
-        Route::post('{order}/cancel', [OrderController::class, 'cancel'])
-            ->name('cancel');
+        // Workflow
+        Route::post('/{order}/confirm', [OrderController::class, 'confirm'])->name('confirm');
+        Route::post('/{order}/cancel', [OrderController::class, 'cancel'])->name('cancel');
+        Route::post('/{order}/deliver', [OrderController::class, 'deliver'])->name('deliver');
 
-        // 🆕 اطلاعات تکمیلی
-        Route::get('{order}/items', [OrderController::class, 'items'])
-            ->name('items');
-        Route::get('{order}/billing', [OrderController::class, 'billing'])
-            ->name('billing');
-        Route::get('{order}/profit', [OrderController::class, 'profit'])
-            ->name('profit');
+        // 🆕 مرجوعی
+        Route::get('/{order}/return-form', [OrderController::class, 'returnForm'])->name('return-form');
+        Route::post('/{order}/return', [OrderController::class, 'returnOrder'])->name('return');
+        Route::post('/{order}/partial-return', [OrderController::class, 'partialReturn'])->name('partial-return');
 
-        // 🆕 پرداخت
-        Route::post('{order}/add-payment', [OrderController::class, 'addPayment'])
-            ->name('add-payment');
+        // Warehouse Operations
+        Route::get('/{order}/prepare', [OrderController::class, 'prepareForm'])->name('prepare-form');
+        Route::post('/{order}/prepare', [OrderController::class, 'markAsPrepared'])->name('prepare');
+        Route::get('/{order}/package', [OrderController::class, 'packageForm'])->name('package-form');
+        Route::post('/{order}/mark-ready', [OrderController::class, 'markAsReady'])->name('mark-ready');
+        Route::get('/{order}/ship', [OrderController::class, 'shipForm'])->name('ship-form');
+        Route::post('/{order}/ship', [OrderController::class, 'ship'])->name('ship');
+
+        // 🆕 FIFO Batch Selection
+        Route::get('/{order}/batch-selection', [OrderController::class, 'batchSelection'])->name('batch-selection');
+        Route::post('/{order}/adjust-reservation', [OrderController::class, 'adjustReservation'])->name('adjust-reservation');
+
+        // Payments
+        Route::get('/{order}/payments', [OrderController::class, 'payments'])->name('payments');
+        Route::post('/{order}/add-payment', [OrderController::class, 'addPayment'])->name('add-payment');
+
+        // Items
+        Route::get('/{order}/items', [OrderController::class, 'items'])->name('items');
+        Route::get('/{order}/billing', [OrderController::class, 'billing'])->name('billing');
+        Route::get('/{order}/profit', [OrderController::class, 'profit'])->name('profit');
+
+        // History & Tracking
+        Route::get('/{order}/status-history', [OrderController::class, 'statusHistory'])->name('status-history');
+        Route::get('/{order}/audit-log', [OrderController::class, 'auditLog'])->name('audit-log');
+        Route::get('/{order}/timeline', [OrderController::class, 'timeline'])->name('timeline');
+        Route::get('/{order}/tracking', [OrderController::class, 'tracking'])->name('tracking');
+
+        // Print & Export
+        Route::get('/{order}/print', [OrderController::class, 'printInvoice'])->name('print');
+        Route::get('/{order}/packing-slip', [OrderController::class, 'packingSlip'])->name('packing-slip');
+        Route::get('/{order}/shipping-label', [OrderController::class, 'shippingLabel'])->name('shipping-label');
+        Route::get('/{order}/barcode', [OrderController::class, 'generateBarcode'])->name('barcode');
+
+        // Notifications
+        Route::post('/{order}/send-notification', [OrderController::class, 'sendNotification'])->name('send-notification');
+        Route::post('/{order}/email-invoice', [OrderController::class, 'emailInvoice'])->name('email-invoice');
+
+        // Bulk Operations
+        Route::post('/bulk-confirm', [OrderController::class, 'bulkConfirm'])->name('bulk-confirm');
+        Route::post('/bulk-cancel', [OrderController::class, 'bulkCancel'])->name('bulk-cancel');
+        Route::post('/bulk-ship', [OrderController::class, 'bulkShip'])->name('bulk-ship');
+        Route::post('/bulk-delete', [OrderController::class, 'bulkDelete'])->name('bulk-delete');
+
+        // Reports & Stats
+        Route::get('/statistics', [OrderController::class, 'statistics'])->name('statistics');
+        Route::get('/profit-analysis', [OrderController::class, 'profitAnalysis'])->name('profit-analysis');
+        Route::get('/export', [OrderController::class, 'export'])->name('export');
+
+        // Templates
+        Route::post('/{order}/duplicate', [OrderController::class, 'duplicate'])->name('duplicate');
+        Route::post('/{order}/save-as-template', [OrderController::class, 'saveAsTemplate'])->name('save-as-template');
+        Route::get('/templates', [OrderController::class, 'templates'])->name('templates');
+
+        // Assignment
+        Route::post('/{order}/assign', [OrderController::class, 'assignToUser'])->name('assign');
+
+        // Search
+        Route::get('/search', [OrderController::class, 'search'])->name('search');
     });
-    Route::resource('orders', OrderController::class);
+
 
     // -------------------------------------
     // 🏪 تامین‌کنندگان (Suppliers)
@@ -359,6 +414,74 @@ Route::middleware(['auth'])->group(function () {
         ->name('orders.status-history');
     Route::post('/orders/{order}/assign', [OrderController::class, 'assignToUser'])
         ->name('orders.assign');
+
+
+
+
+    // ---------------------------------------------------------
+    //  FINANCE SUMMARY (خلاصه مالی مشتری)
+    // ---------------------------------------------------------
+    Route::get('/customers/{customer}/finance/summary',
+        [FinanceController::class, 'summary']
+    )->name('finance.summary');
+
+
+    // ---------------------------------------------------------
+    //  CUSTOMER LEDGER (دفتر حساب مشتری)
+    // ---------------------------------------------------------
+    Route::get('/customers/{customer}/ledger',
+        [LedgerController::class, 'customerLedger']
+    )->name('ledger.customer');
+
+    Route::get('/ledger/{ledger}',
+        [LedgerController::class, 'show']
+    )->name('ledger.show');
+
+
+    // ---------------------------------------------------------
+//  PAYMENTS (پرداخت‌ها)
+// ---------------------------------------------------------
+    Route::prefix('payments')->name('payments.')->group(function () {
+        Route::get('/', [PaymentController::class, 'index'])->name('index');
+        Route::get('/create', [PaymentController::class, 'create'])->name('create'); // اضافه شد
+        Route::post('/', [PaymentController::class, 'store'])->name('store');
+        Route::get('/{payment}', [PaymentController::class, 'show'])->name('show');
+        Route::get('/{payment}/edit', [PaymentController::class, 'edit'])->name('edit'); // اضافه شد
+        Route::put('/{payment}', [PaymentController::class, 'update'])->name('update'); // اضافه شد
+        Route::delete('/{payment}', [PaymentController::class, 'destroy'])->name('destroy'); // اضافه شد
+    });
+
+// ---------------------------------------------------------
+//  INSTALLMENTS (اقساط)
+// ---------------------------------------------------------
+    Route::prefix('installments')->name('installments.')->group(function () {
+        Route::get('/', [InstallmentController::class, 'index'])->name('index');
+        Route::get('/create', [InstallmentController::class, 'create'])->name('create'); // اضافه شد
+        Route::post('/', [InstallmentController::class, 'store'])->name('store');
+        Route::get('/{installment}', [InstallmentController::class, 'show'])->name('show');
+        Route::get('/{installment}/edit', [InstallmentController::class, 'edit'])->name('edit'); // اضافه شد
+        Route::put('/{installment}', [InstallmentController::class, 'update'])->name('update'); // اضافه شد
+        Route::delete('/{installment}', [InstallmentController::class, 'destroy'])->name('destroy'); // اضافه شد
+        Route::post('/{installment}/pay', [InstallmentController::class, 'pay'])->name('pay');
+    });
+
+
+    // ---------------------------------------------------------
+//  CUSTOMER LEDGER (دفتر حساب مشتری) - ویو
+// ---------------------------------------------------------
+    Route::prefix('customers/{customer}/ledger')->name('ledger.')->group(function () {
+        Route::get('/', [LedgerController::class, 'customerLedger'])->name('customer');
+        Route::get('/search', [LedgerController::class, 'search'])->name('search');
+        Route::get('/export-excel', [LedgerController::class, 'exportExcel'])->name('export-excel');
+        Route::get('/print', [LedgerController::class, 'print'])->name('print');
+    });
+
+    Route::get('/ledger/{ledger}', [LedgerController::class, 'show'])->name('ledger.show');
+
+    Route::get('/api/customers/{customer}/orders', function (App\Models\Customer $customer) {
+        return $customer->orders()->select('id', 'order_number', 'total_price')->get();
+    });
 });
+
 
 require __DIR__ . '/auth.php';

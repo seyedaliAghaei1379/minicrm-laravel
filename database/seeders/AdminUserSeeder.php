@@ -66,6 +66,9 @@ class AdminUserSeeder extends Seeder
                 'view orders', 'create orders', 'edit orders', 'print orders',
                 'view products',
                 'view proformas', 'create proformas', 'edit proformas', 'convert proformas', 'print proformas',
+                // 🆕 اضافه کردن دسترسی‌های مالی برای مدیر فروش
+                'view payments', 'create payments',
+                'view installments', 'create installments',
             ])->pluck('id')
         );
 
@@ -84,6 +87,9 @@ class AdminUserSeeder extends Seeder
                 'view dashboard',
                 'view expenses', 'create expenses', 'edit expenses',
                 'view orders', 'view reports',
+                // 🆕 اضافه کردن دسترسی‌های کامل مالی برای حسابدار
+                'view payments', 'create payments', 'edit payments', 'delete payments', 'manage payments',
+                'view installments', 'create installments', 'edit installments', 'delete installments', 'manage installments',
             ])->pluck('id')
         );
 

@@ -52,7 +52,8 @@ return new class extends Migration
                 'pending',
                 'paid',
                 'failed',
-                'refunded'
+                'refunded',
+                'installment'
             ])->default('pending');
 
             // فیلدهای مدیریت انبار

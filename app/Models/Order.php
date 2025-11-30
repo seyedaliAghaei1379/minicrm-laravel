@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -42,6 +43,7 @@ class Order extends Model
     ];
 
     protected $casts = [
+        'payment_status' => PaymentStatus::class,
         'ordered_at' => 'datetime',
         'prepared_at' => 'datetime',
         'ready_at' => 'datetime',
@@ -61,6 +63,7 @@ class Order extends Model
     // ==========================================
     // Relationships
     // ==========================================
+
 
     public function customer()
     {
@@ -238,10 +241,12 @@ class Order extends Model
     public function getPaymentStatusLabelAttribute(): string
     {
         return match ($this->payment_status) {
-            'pending' => 'در انتظار پرداخت',
-            'paid' => 'پرداخت شده',
-            'failed' => 'پرداخت ناموفق',
-            'refunded' => 'مرجوع شده',
+            PaymentStatus::PENDING => 'در انتظار پرداخت',
+            PaymentStatus::PAID => 'پرداخت شده',
+            PaymentStatus::PARTIAL => 'پرداخت جزئی',
+            PaymentStatus::INSTALLMENT => 'اقساطی',
+            PaymentStatus::FAILED => 'پرداخت ناموفق',
+            PaymentStatus::REFUNDED => 'مرجوع شده',
             default => 'نامشخص',
         };
     }
@@ -249,10 +254,12 @@ class Order extends Model
     public function getPaymentStatusColorAttribute(): string
     {
         return match ($this->payment_status) {
-            'pending' => 'orange',
-            'paid' => 'green',
-            'failed' => 'red',
-            'refunded' => 'gray',
+            PaymentStatus::PENDING => 'orange',
+            PaymentStatus::PAID => 'green',
+            PaymentStatus::PARTIAL => 'blue',
+            PaymentStatus::INSTALLMENT => 'purple',
+            PaymentStatus::FAILED => 'red',
+            PaymentStatus::REFUNDED => 'gray',
             default => 'gray',
         };
     }
@@ -301,5 +308,31 @@ class Order extends Model
                 }
             }
         });
+    }
+    public function payments() {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function installments() {
+        return $this->hasMany(Installment::class);
+    }
+
+    public function ledgerEntries() {
+        return $this->hasMany(CustomerLedger::class);
+    }
+// متدهای کمکی
+    public function isPaid(): bool
+    {
+        return $this->payment_status === PaymentStatus::PAID;
+    }
+
+    public function isInstallment(): bool
+    {
+        return $this->payment_status === PaymentStatus::INSTALLMENT;
+    }
+
+    public function isPending(): bool
+    {
+        return $this->payment_status === PaymentStatus::PENDING;
     }
 }

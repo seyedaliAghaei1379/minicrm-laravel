@@ -237,4 +237,35 @@ class Customer extends Model
         }
         return $saved;
     }
+
+    public function payments() {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function ledgers() {
+        return $this->hasMany(CustomerLedger::class);
+    }
+
+    public function installments() {
+        return $this->hasMany(Installment::class);
+    }
+
+// مانده حساب داینامیک
+    public function getBalanceAttribute() {
+        $debits = $this->ledgers()->whereIn('type', [
+            'debit',
+            'adjustment-increase',
+            'installment-generation'
+        ])->sum('amount');
+
+        $credits = $this->ledgers()->whereIn('type', [
+            'credit',
+            'refund',
+            'adjustment-decrease',
+            'installment-payment'
+        ])->sum('amount');
+
+        return $debits - $credits;
+    }
+
 }

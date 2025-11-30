@@ -32,7 +32,7 @@ class Product extends Model
     ];
 
     protected $casts = [
-        'price' => 'decimal:2',
+        'price' => 'integer',
         'min_stock' => 'decimal:2',
         'max_stock' => 'decimal:2',
         'reorder_point' => 'decimal:2',
