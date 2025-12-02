@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\CustomerLedger;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class CustomerLedgerService
@@ -24,19 +23,21 @@ class CustomerLedgerService
      * ثبت فروش (بدهکاری)
      */
     public function recordSale(
-        \App\Models\Order $order,  // ✅ حالا Order می‌گیرد
+        int $customerId,
+        int $orderId,
+        float $amount,
         string $description = ''
     ): CustomerLedger {
-        $currentBalance = $this->calculateBalance($order->customer_id);
-        $newBalance = $currentBalance + $order->final_price; // بدهکار → افزایش بدهی
+        $currentBalance = $this->calculateBalance($customerId);
+        $newBalance = $currentBalance + $amount; // بدهکار → افزایش بدهی
 
         return CustomerLedger::create([
-            'customer_id' => $order->customer_id,
-            'order_id' => $order->id,
+            'customer_id' => $customerId,
+            'order_id' => $orderId,
             'type' => 'debit',
-            'amount' => $order->final_price,
+            'amount' => $amount,
             'balance' => $newBalance,
-            'description' => $description ?: "ثبت سفارش {$order->order_number}",
+            'description' => $description ?: "ثبت سفارش",
         ]);
     }
 
@@ -44,21 +45,23 @@ class CustomerLedgerService
      * ثبت پرداخت (بستانکاری)
      */
     public function recordPayment(
-        \App\Models\Order $order,
+        int $customerId,
+        int $paymentId,
         float $amount,
-        string $description = ''
+        ?string $description = null,
+        ?int $orderId = null
     ): CustomerLedger {
-        $currentBalance = $this->calculateBalance($order->customer_id);
+        $currentBalance = $this->calculateBalance($customerId);
         $newBalance = $currentBalance - $amount; // بستانکار → کاهش بدهی
 
         return CustomerLedger::create([
-            'customer_id' => $order->customer_id,
-            'order_id' => $order->id,
-            'payment_id' => null, // اگر payment_id نداری
+            'customer_id' => $customerId,
+            'order_id' => $orderId,
+            'payment_id' => $paymentId,
             'type' => 'credit',
             'amount' => $amount,
             'balance' => $newBalance,
-            'description' => $description ?: "پرداخت سفارش {$order->order_number}",
+            'description' => $description ?: "دریافت وجه",
         ]);
     }
 
@@ -80,7 +83,7 @@ class CustomerLedgerService
             'installment_id' => $installmentId,
             'type' => 'installment-generation',
             'amount' => $amount,
-            'balance' => $currentBalance, // مانده تغییر نمی‌کند (فقط ثبت قسط)
+            'balance' => $currentBalance,
             'description' => $description ?: "ایجاد قسط",
         ]);
     }

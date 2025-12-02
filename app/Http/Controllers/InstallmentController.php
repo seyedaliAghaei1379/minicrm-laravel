@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Services\InstallmentService;
 use App\Services\PaymentService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class InstallmentController extends Controller
@@ -242,8 +243,42 @@ class InstallmentController extends Controller
     /**
      * پرداخت قسط
      */
+//    public function pay(Installment $installment, Request $request)
+//    {
+//        Log::info('data', $request->all());
+//        $data = $request->validate([
+//            'amount'     => 'required|numeric|min:1',
+//            'method'     => 'required|string',
+//            'description'=> 'nullable|string'
+//        ]);
+//
+//        try {
+//            // پرداخت قسط از طریق PaymentService
+//            $payment = $this->paymentService->recordPayment([
+//                'customer_id'    => $installment->customer_id,
+//                'order_id'       => $installment->order_id,
+//                'installment_id' => $installment->id,
+//                'amount'         => $data['amount'],
+//                'method'         => $data['method'],
+//                'description'    => $data['description'] ?? null,
+//            ]);
+//
+//            return response()->json([
+//                'message' => 'پرداخت قسط با موفقیت ثبت شد',
+//                'data'    => $payment
+//            ]);
+//
+//        } catch (\Exception $e) {
+//            return response()->json([
+//                'message' => 'خطا در ثبت پرداخت: ' . $e->getMessage()
+//            ], 500);
+//        }
+//    }
+
     public function pay(Installment $installment, Request $request)
     {
+        Log::info('data', $request->all());
+
         $data = $request->validate([
             'amount'     => 'required|numeric|min:1',
             'method'     => 'required|string',
@@ -251,19 +286,16 @@ class InstallmentController extends Controller
         ]);
 
         try {
-            // پرداخت قسط از طریق PaymentService
-            $payment = $this->paymentService->createPayment([
-                'customer_id'    => $installment->customer_id,
-                'order_id'       => $installment->order_id,
-                'installment_id' => $installment->id,
-                'amount'         => $data['amount'],
-                'method'         => $data['method'],
-                'description'    => $data['description'] ?? null,
-            ]);
+            // ➤ ثبت پرداخت قسط از طریق InstallmentService
+            app(InstallmentService::class)->payInstallment(
+                $installment,
+                $data['amount'],
+                $data['method'],
+                $data['description'] ?? ''
+            );
 
             return response()->json([
                 'message' => 'پرداخت قسط با موفقیت ثبت شد',
-                'data'    => $payment
             ]);
 
         } catch (\Exception $e) {
@@ -272,4 +304,5 @@ class InstallmentController extends Controller
             ], 500);
         }
     }
+
 }

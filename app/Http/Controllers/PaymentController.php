@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Payment;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Services\CustomerLedgerService;
 use App\Services\PaymentService;
 use Illuminate\Http\Request;
 use App\Enums\PaymentMethod;
+use Illuminate\Support\Facades\Log;
 
 class PaymentController extends Controller
 {
@@ -101,28 +103,77 @@ class PaymentController extends Controller
      */
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'customer_id'     => 'required|exists:customers,id',
-            'order_id'        => 'nullable|exists:orders,id',
-            'installment_id'  => 'nullable|exists:installments,id',
-            'amount'          => 'required|numeric|min:1',
-            'method'          => 'required|string',
-            'description'     => 'nullable|string|max:500',
+        // حذف کاما و فرمت از مبلغ
+        $cleanAmount = (float) str_replace(',', '', $request->amount);
+
+        $validated = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'order_id' => 'nullable|exists:orders,id',
+            'amount' => [
+                'required',
+                'numeric',
+                'min:1',
+                function ($attribute, $value, $fail) use ($cleanAmount) {
+                    if ($cleanAmount <= 0) {
+                        $fail('مبلغ باید بیشتر از صفر باشد.');
+                    }
+                },
+            ],
+            'method' => 'required|string|in:' . implode(',', array_column(\App\Enums\PaymentMethod::cases(), 'value')),
+            'description' => 'nullable|string|max:500',
+        ], [
+            'customer_id.required' => 'انتخاب مشتری الزامی است.',
+            'amount.required' => 'وارد کردن مبلغ الزامی است.',
+            'amount.min' => 'مبلغ باید بیشتر از صفر باشد.',
+            'method.required' => 'انتخاب روش پرداخت الزامی است.',
         ]);
 
         try {
-            $payment = $this->paymentService->createPayment($data);
+            \DB::beginTransaction();
+
+            // ✅ 1. ایجاد پرداخت
+            $payment = Payment::create([
+                'customer_id' => $validated['customer_id'],
+                'order_id' => $validated['order_id'] ?? null,
+                'amount' => $cleanAmount,
+                'method' => $validated['method'],
+                'status' => 'confirmed',
+                'description' => $validated['description'] ?? null,
+                'created_by' => auth()->id(),
+            ]);
+
+            // ✅ 2. ثبت در دفتر حساب
+            app(CustomerLedgerService::class)->recordPayment(
+                $payment->customer_id,
+                $payment->id,
+                $payment->amount,
+                $payment->description ?? 'دریافت وجه',
+                $payment->order_id
+            );
+
+            \DB::commit();
 
             return redirect()
                 ->route('payments.show', $payment)
-                ->with('success', 'پرداخت با موفقیت ثبت شد');
+                ->with('success', '✅ پرداخت با موفقیت ثبت شد');
 
         } catch (\Exception $e) {
+            \DB::rollBack();
+
+            Log::error('Payment creation failed', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'data' => $validated
+            ]);
+
             return back()
                 ->withInput()
-                ->with('error', 'خطا در ثبت پرداخت: ' . $e->getMessage());
+                ->with('error', '❌ خطا در ثبت پرداخت: ' . $e->getMessage());
         }
     }
+
+
+
 
     /**
      * نمایش جزئیات یک پرداخت

@@ -51,6 +51,7 @@ return new class extends Migration
             $table->enum('payment_status', [
                 'pending',
                 'paid',
+                'partial',
                 'failed',
                 'refunded',
                 'installment'

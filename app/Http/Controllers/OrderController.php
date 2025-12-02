@@ -20,8 +20,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Milon\Barcode\DNS1D;
+use Milon\Barcode\DNS2D;
 class OrderController extends Controller
 {
+
     protected $paymentMethods;
     protected $orderService;
     protected $inventoryService;
@@ -282,7 +285,14 @@ class OrderController extends Controller
             // ==========================================
             // ثبت در دفتر حساب مشتری
             // ==========================================
-            app(CustomerLedgerService::class)->recordSale($order);
+//            app(CustomerLedgerService::class)->recordSale($order);
+            app(CustomerLedgerService::class)->recordSale(
+                $order->customer_id,
+                $order->id,
+                $order->final_price,
+                "ثبت سفارش شماره {$order->order_number}"
+            );
+
 
 
             Log::channel('daily')->info('💰 بدهی در دفتر ثبت شد');
@@ -316,7 +326,7 @@ class OrderController extends Controller
                         'customer_id' => $order->customer_id,
                         'amount' => $installment['amount'],
                         'due_date' => $installment['due_date'],
-                        'status' =>  'unpaid',
+                        'status' => 'unpaid',
                     ]);
                 }
 
@@ -324,16 +334,16 @@ class OrderController extends Controller
                 // 2️⃣ ثبت پیش‌پرداخت در دفتر حساب
                 // ==========================================
                 $firstInstallment = $validated['installments'][0];
-                $downPayment = (float) $firstInstallment['amount'];
+                $downPayment = (float)$firstInstallment['amount'];
 
-                if ($downPayment > 0) {
-                    app(CustomerLedgerService::class)->recordPayment(
-                        $order,
-                        $downPayment,
-                        'پیش‌پرداخت سفارش'
-                    );
-                    Log::channel('daily')->info('✅ پیش‌پرداخت در دفتر ثبت شد:', ['amount' => $downPayment]);
-                }
+//                if ($downPayment > 0) {
+//                    app(CustomerLedgerService::class)->recordPayment(
+//                        $order,
+//                        $downPayment,
+//                        'پیش‌پرداخت سفارش'
+//                    );
+//                    Log::channel('daily')->info('✅ پیش‌پرداخت در دفتر ثبت شد:', ['amount' => $downPayment]);
+//                }
             }
 
 
@@ -368,7 +378,6 @@ class OrderController extends Controller
     }
 
 
-
     /**
      * نمایش جزئیات سفارش
      */
@@ -384,7 +393,10 @@ class OrderController extends Controller
         $paymentMethodLabel = $order->payment_method ?
             PaymentMethod::tryFrom($order->payment_method)?->label() ?? $order->payment_method
             : 'تعیین نشده';
-
+        Log::info('data for show', [
+            $order,
+            $paymentMethodLabel
+        ]);
         return view('orders.show', compact('order', 'paymentMethodLabel'));
     }
 
@@ -580,9 +592,9 @@ class OrderController extends Controller
                 $estimatedCost = $inventory->average_cost ?? 0;
 
                 $item->update([
-                    'cost_price'    => $estimatedCost,
-                    'total_cost'    => $item->quantity * $estimatedCost,
-                    'profit'        => $item->total_price - ($item->quantity * $estimatedCost),
+                    'cost_price' => $estimatedCost,
+                    'total_cost' => $item->quantity * $estimatedCost,
+                    'profit' => $item->total_price - ($item->quantity * $estimatedCost),
                     'profit_margin' => $item->total_price > 0
                         ? ((($item->total_price - ($item->quantity * $estimatedCost)) / $item->total_price) * 100)
                         : 0,
@@ -598,7 +610,7 @@ class OrderController extends Controller
                 : 0;
 
             $order->update([
-                'status'           => 'confirmed',
+                'status' => 'confirmed',
                 'warehouse_status' => 'preparing',
             ]);
 
@@ -610,7 +622,7 @@ class OrderController extends Controller
             DB::rollBack();
             Log::error("Order confirm failed", [
                 'order_id' => $order->id,
-                'error'    => $e->getMessage(),
+                'error' => $e->getMessage(),
             ]);
             return back()->with('error', 'خطا در تایید سفارش: ' . $e->getMessage());
         }
@@ -746,7 +758,6 @@ class OrderController extends Controller
             return back()->with('error', 'خطا در ارسال: ' . $e->getMessage());
         }
     }
-
 
 
     /**
@@ -927,6 +938,7 @@ class OrderController extends Controller
 
         return view('warehouse.orders.package', compact('order'));
     }
+
     /**
      * فرم ثبت ارسال
      */
@@ -1033,6 +1045,9 @@ class OrderController extends Controller
 
     public function addPayment(Request $request, Order $order)
     {
+        Log::channel('addPayment')->info('📥 ورودی کامل Request:', [
+            'all_data' => $request->all(),
+        ]);
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
             'method' => 'required|in:' . implode(',', PaymentMethod::values()),
@@ -1100,6 +1115,410 @@ class OrderController extends Controller
 
         return view('orders.payments', compact('order', 'payments', 'installments', 'totalPaid', 'remainingAmount'));
     }
+
+// ****************************
+    public function templates()
+    {
+        $templates = Order::with('items.product')
+            ->where('is_template', true)
+            ->orderBy('created_at', 'desc')
+            ->paginate(20);
+
+        return view('orders.templates', compact('templates'));
+    }
+
+
+    public function saveAsTemplate(Order $order)
+    {
+        if ($order->status !== 'pending') {
+            return back()->with('error', 'فقط سفارشات در انتظار قابل تبدیل به قالب هستند.');
+        }
+
+        $order->update(['is_template' => true]);
+
+        return back()->with('success', 'سفارش به عنوان قالب ذخیره شد.');
+    }
+
+
+    public function duplicate(Order $order)
+    {
+        DB::beginTransaction();
+        try {
+            $new = $order->replicate();
+            $new->order_number = Order::generateOrderNumber();
+            $new->status = 'pending';
+            $new->is_template = false;
+            $new->created_at = now();
+            $new->save();
+
+            foreach ($order->items as $item) {
+                $new->items()->create($item->replicate()->toArray());
+            }
+
+            DB::commit();
+            return redirect()->route('orders.edit', $new)
+                ->with('success', 'کپی سفارش ایجاد شد.');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', 'خطا: ' . $e->getMessage());
+        }
+    }
+
+
+    public function export()
+    {
+        $orders = Order::with('customer')->get();
+
+        $filename = 'orders_export_' . now()->format('Ymd_His') . '.csv';
+
+        $handle = fopen(storage_path('app/' . $filename), 'w+');
+
+        fputcsv($handle, [
+            'Order Number', 'Customer', 'Status', 'Final Price', 'Created At'
+        ]);
+
+        foreach ($orders as $order) {
+            fputcsv($handle, [
+                $order->order_number,
+                $order->customer->name ?? '-',
+                $order->status,
+                $order->final_price,
+                $order->created_at,
+            ]);
+        }
+
+        fclose($handle);
+
+        return response()->download(storage_path('app/' . $filename));
+    }
+
+
+    public function profitAnalysis()
+    {
+        $orders = Order::with('items')->whereNotNull('final_price')->get();
+
+        $total_profit = $orders->sum('gross_profit');
+        $total_revenue = $orders->sum('final_price');
+        $avg_margin = $orders->avg('profit_margin');
+
+        return view('orders.profit-analysis', compact('orders', 'total_profit', 'total_revenue', 'avg_margin'));
+    }
+
+    public function statistics()
+    {
+        $stats = [
+            'total' => Order::count(),
+            'pending' => Order::where('status', 'pending')->count(),
+            'confirmed' => Order::where('status', 'confirmed')->count(),
+            'processing' => Order::where('status', 'processing')->count(),
+            'shipped' => Order::where('status', 'shipped')->count(),
+            'delivered' => Order::where('status', 'delivered')->count(),
+            'cancelled' => Order::where('status', 'cancelled')->count(),
+            'revenue' => Order::sum('final_price'),
+        ];
+
+        return view('orders.statistics', compact('stats'));
+    }
+
+
+    public function bulkDelete(Request $request)
+    {
+        $ids = $request->ids ?? [];
+
+        foreach ($ids as $id) {
+            $order = Order::find($id);
+            if ($order && $order->status === 'pending') {
+                $order->items()->delete();
+                $order->delete();
+            }
+        }
+
+        return back()->with('success', 'حذف گروهی انجام شد.');
+    }
+
+
+    public function bulkShip(Request $request)
+    {
+        $ids = $request->ids ?? [];
+
+        foreach ($ids as $id) {
+            $order = Order::find($id);
+
+            if ($order && $order->warehouse_status === 'ready_to_ship') {
+                $this->ship($order);
+            }
+        }
+
+        return back()->with('success', 'ارسال گروهی انجام شد.');
+    }
+
+
+    public function bulkCancel(Request $request)
+    {
+        $ids = $request->ids ?? [];
+
+        foreach ($ids as $id) {
+            $order = Order::find($id);
+            if ($order) {
+                $this->cancel($order);
+            }
+        }
+
+        return back()->with('success', 'سفارشات لغو شدند.');
+    }
+
+
+    public function bulkConfirm(Request $request)
+    {
+        $ids = $request->ids ?? [];
+
+        foreach ($ids as $id) {
+            $order = Order::find($id);
+            if ($order && $order->status === 'pending') {
+                $this->confirm(new Request(), $order);
+            }
+        }
+
+        return back()->with('success', 'سفارشات تایید شدند.');
+    }
+
+
+    public function emailInvoice(Order $order)
+    {
+//        try {
+//            $pdf = \PDF::loadView('orders.invoice', compact('order'));
+//
+//            \Mail::send([], [], function($message) use ($order, $pdf) {
+//                $message->to($order->customer->email)
+//                    ->subject("فاکتور سفارش {$order->order_number}")
+//                    ->attachData($pdf->output(), "invoice.pdf");
+//            });
+//
+//            return back()->with('success', 'فاکتور به ایمیل مشتری ارسال شد.');
+//
+//        } catch (\Exception $e) {
+//            return back()->with('error', 'خطا در ارسال ایمیل: ' . $e->getMessage());
+//        }
+    }
+
+
+    public function sendNotification(Request $request, Order $order)
+    {
+        $request->validate(['message' => 'required|string|max:500']);
+
+        try {
+            // مثال (بلوک SMS)
+            // SmsService::send($order->customer->mobile, $request->message);
+
+            return back()->with('success', 'پیام ارسال شد.');
+
+        } catch (\Exception $e) {
+            return back()->with('error', 'خطا: ' . $e->getMessage());
+        }
+    }
+
+
+    public function generateBarcode(Order $order)
+    {
+        $dns = new DNS1D();
+        $dns->setStorPath(storage_path('app/barcodes/'));
+
+        $barcodeSvg = $dns->getBarcodeSVG(
+            $order->order_number,
+            'C128',
+            2,
+            80,
+            'black',
+            true
+        );
+
+        return view('orders.barcode', compact('order', 'barcodeSvg'));
+    }
+
+
+    public function shippingLabel(Order $order)
+    {
+        $order->load(['customer', 'warehouse']);
+        return view('orders.shipping-label', compact('order'));
+    }
+
+
+    public function packingSlip(Order $order)
+    {
+        $order->load(['items.product', 'customer', 'warehouse']);
+        return view('orders.packing-slip', compact('order'));
+    }
+
+
+    public function tracking(Order $order)
+    {
+        $history = [
+            'ordered_at' => $order->ordered_at,
+            'prepared_at' => $order->prepared_at,
+            'shipped_at' => $order->shipped_at,
+            'delivered_at' => $order->delivered_at,
+        ];
+
+        return view('orders.tracking', compact('order', 'history'));
+    }
+
+
+    public function timeline(Order $order)
+    {
+        $events = [];
+
+        if ($order->ordered_at) $events[] = ['label' => 'ثبت سفارش', 'time' => $order->ordered_at];
+        if ($order->prepared_at) $events[] = ['label' => 'آماده‌سازی', 'time' => $order->prepared_at];
+        if ($order->ready_at) $events[] = ['label' => 'آماده ارسال', 'time' => $order->ready_at];
+        if ($order->shipped_at) $events[] = ['label' => 'ارسال', 'time' => $order->shipped_at];
+        if ($order->delivered_at) $events[] = ['label' => 'تحویل', 'time' => $order->delivered_at];
+
+        return view('orders.timeline', compact('order', 'events'));
+    }
+
+
+    public function auditLog(Order $order)
+    {
+        $logs = $order->auditLogs()
+            ->with('user')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return view('orders.audit-log', compact('order', 'logs'));
+    }
+
+    public function profit(Order $order)
+    {
+        $order->load('items');
+        return view('orders.profit', compact('order'));
+    }
+
+    public function billing(Order $order)
+    {
+        $order->load(['items.product', 'customer']);
+        return view('orders.billing', compact('order'));
+    }
+
+    public function items(Order $order)
+    {
+        $order->load('items.product');
+        return view('orders.items', compact('order'));
+    }
+
+    public function adjustReservation(Request $request, Order $order)
+    {
+        $request->validate([
+            'item_id' => 'required|exists:order_items,id',
+            'batches' => 'required|array',
+        ]);
+
+        $item = $order->items()->findOrFail($request->item_id);
+
+        // منطق رزرو جدید (در آینده می‌توانی کامل‌ترش کنی)
+        $item->reserved_batches = json_encode($request->batches);
+        $item->save();
+
+        return back()->with('success', 'رزرو موجودی بروزرسانی شد.');
+    }
+
+
+    public function batchSelection(Order $order)
+    {
+        $order->load('items.product');
+
+        foreach ($order->items as $item) {
+            $item->batches = $item->product->getAvailableBatches($order->warehouse_id);
+        }
+
+        return view('orders.batch-selection', compact('order'));
+    }
+
+
+    public function partialReturn(Request $request, Order $order)
+    {
+        $request->validate([
+            'items' => 'required|array',
+            'items.*.id' => 'required|exists:order_items,id',
+            'items.*.quantity' => 'required|numeric|min:0.01',
+        ]);
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($request->items as $data) {
+                $item = OrderItem::find($data['id']);
+                $qty = (float)$data['quantity'];
+
+                if ($qty > $item->quantity) {
+                    throw new \Exception("تعداد مرجوعی بیشتر از مقدار سفارش است.");
+                }
+
+                // افزایش موجودی به FIFO (Backward Receiving)
+                $this->inventoryService->receive([
+                    'product_id' => $item->product_id,
+                    'warehouse_id' => $order->warehouse_id,
+                    'quantity' => $qty,
+                    'unit_cost' => $item->cost_price,
+                    'notes' => "مرجوعی سفارش {$order->order_number}",
+                ]);
+
+                $item->quantity -= $qty;
+                $item->total_price = $item->quantity * $item->unit_price;
+                $item->save();
+            }
+
+            DB::commit();
+            return back()->with('success', 'مرجوعی جزئی ثبت شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+
+    public function returnOrder(Request $request, Order $order)
+    {
+        $request->validate([
+            'reason' => 'required|string|max:500',
+        ]);
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($order->items as $item) {
+                $this->inventoryService->receive([
+                    'product_id' => $item->product_id,
+                    'warehouse_id' => $order->warehouse_id,
+                    'quantity' => $item->quantity,
+                    'unit_cost' => $item->cost_price,
+                    'notes' => "مرجوعی کامل سفارش {$order->order_number}",
+                ]);
+            }
+
+            $order->update([
+                'status' => 'returned',
+                'warehouse_status' => 'returned',
+                'return_reason' => $request->reason,
+                'returned_at' => now(),
+            ]);
+
+            DB::commit();
+            return back()->with('success', 'سفارش به‌طور کامل مرجوع شد.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+
+    public function returnForm(Order $order)
+    {
+        $order->load('items.product');
+        return view('orders.return-form', compact('order'));
+    }
+
 
 
 }

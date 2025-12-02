@@ -63,7 +63,7 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-600 mb-1">روش پرداخت</label>
                             <p class="text-lg font-medium text-gray-800">
-                                {{ \App\Enums\PaymentMethod::from($payment->method)->label() }}
+                                {{ $payment->method->label() }}
                             </p>
                         </div>
 

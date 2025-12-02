@@ -245,11 +245,6 @@ Route::middleware(['auth'])->group(function () {
     // -------------------------------------
     // 📊 موجودی و بچ‌ها (Inventory & Batches)
     // -------------------------------------
-    //    Route::resource('inventories', InventoryController::class)->only(['index', 'show']);
-
-    // مدیریت بچ‌ها
-
-    // Inventory Batches Routes
     Route::prefix('inventories-batches')->name('inventories-batches.')->group(function () {
         // Custom routes (باید قبل از resource باشند)
         Route::get('expiring', [InventoryBatchController::class, 'expiring'])
@@ -415,9 +410,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/orders/{order}/assign', [OrderController::class, 'assignToUser'])
         ->name('orders.assign');
 
-
-
-
     // ---------------------------------------------------------
     //  FINANCE SUMMARY (خلاصه مالی مشتری)
     // ---------------------------------------------------------
@@ -437,10 +429,9 @@ Route::middleware(['auth'])->group(function () {
         [LedgerController::class, 'show']
     )->name('ledger.show');
 
-
     // ---------------------------------------------------------
-//  PAYMENTS (پرداخت‌ها)
-// ---------------------------------------------------------
+    //  PAYMENTS (پرداخت‌ها)
+    // ---------------------------------------------------------
     Route::prefix('payments')->name('payments.')->group(function () {
         Route::get('/', [PaymentController::class, 'index'])->name('index');
         Route::get('/create', [PaymentController::class, 'create'])->name('create'); // اضافه شد
