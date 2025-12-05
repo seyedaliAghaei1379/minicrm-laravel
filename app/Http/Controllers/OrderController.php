@@ -817,7 +817,7 @@ class OrderController extends Controller
             'items.product',
         ]);
 
-        return view('orders.invoice', compact('order'));
+        return view('orders.print', compact('order'));
     }
 
     /**

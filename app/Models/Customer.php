@@ -154,6 +154,37 @@ class Customer extends Model
         };
     }
 
+    // مهم: تبدیل خودکار شمسی → میلادی هنگام ذخیره
+    public function setBirthDateAttribute($value)
+    {
+        if (empty($value) || $value === '0000/00/00' || $value === '//') {
+            $this->attributes['birth_date'] = null;
+            return;
+        }
+
+        // اگر قبلاً میلادی بود (مثل 2023-04-05) مستقیم ذخیره کن
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            $this->attributes['birth_date'] = $value;
+            return;
+        }
+
+        // تبدیل شمسی به میلادی (فرمت 1402/01/01 یا 1402-01-01)
+        try {
+            $jalali = preg_replace('#[/ -]#', '/', $value); // یکسان‌سازی جداکننده
+            $date = \Morilog\Jalali\Jalalian::fromFormat('Y/m/d', $jalali)->toCarbon();
+            $this->attributes['birth_date'] = $date->format('Y-m-d');
+        } catch (\Exception $e) {
+            $this->attributes['birth_date'] = null;
+        }
+    }
+
+    // اختیاری: نمایش به صورت شمسی در جاهای دیگه
+    public function getBirthDateFaAttribute()
+    {
+        if (!$this->birth_date) return null;
+        return \Morilog\Jalali\CalendarUtils::strftime('Y/m/d', strtotime($this->birth_date));
+    }
+
     public function getCreditStatusTextAttribute(): string
     {
         return match ($this->credit_status) {

@@ -103,3 +103,14 @@ input[type="number"]::-webkit-inner-spin-button {
     -webkit-appearance: none;
     margin: 0;
 }
+
+
+
+input[type="text"]::placeholder,
+input[type="email"]::placeholder {
+    text-align: right;
+}
+
+.persian-datepicker-container {
+    z-index: 9999;
+}

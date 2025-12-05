@@ -8,6 +8,24 @@ use Carbon\Carbon;
 class DateHelper
 {
     /**
+     * تبدیل اعداد فارسی/عربی به انگلیسی
+     *
+     * @param string $string
+     * @return string
+     */
+    private static function convertNumbers(string $string): string
+    {
+        $persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+        $arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $english = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+        $string = str_replace($persian, $english, $string);
+        $string = str_replace($arabic, $english, $string);
+
+        return $string;
+    }
+
+    /**
      * تبدیل تاریخ میلادی به شمسی
      *
      * @param string|Carbon|null $date
@@ -24,7 +42,7 @@ class DateHelper
             if (is_string($date)) {
                 $date = Carbon::parse($date);
             }
-            
+
             return Jalalian::fromCarbon($date)->format($format);
         } catch (\Exception $e) {
             return '';
@@ -44,23 +62,30 @@ class DateHelper
         }
 
         try {
+            // 🔹 تبدیل اعداد فارسی/عربی به انگلیسی
+            $jalaliDate = self::convertNumbers($jalaliDate);
+
             // حذف کاراکترهای اضافی و جایگزینی / با -
             $jalaliDate = str_replace(['/', '\\'], '-', trim($jalaliDate));
-            
+
             // تقسیم تاریخ
             $parts = explode('-', $jalaliDate);
-            
+
             if (count($parts) !== 3) {
                 return null;
             }
 
             [$year, $month, $day] = $parts;
-            
+
             // تبدیل به میلادی
             $gregorian = Jalalian::fromFormat('Y-m-d', "$year-$month-$day")->toCarbon();
-            
+
             return $gregorian;
         } catch (\Exception $e) {
+            \Log::error('Date conversion error', [
+                'input' => $jalaliDate,
+                'error' => $e->getMessage()
+            ]);
             return null;
         }
     }
@@ -75,13 +100,15 @@ class DateHelper
     public static function toGregorianWithTime(string $jalaliDate, ?string $time = null): ?Carbon
     {
         $gregorian = self::toGregorian($jalaliDate);
-        
+
         if (!$gregorian) {
             return null;
         }
 
         if ($time) {
             try {
+                // 🔹 تبدیل اعداد زمان نیز
+                $time = self::convertNumbers($time);
                 [$hour, $minute] = explode(':', $time);
                 $gregorian->setTime((int)$hour, (int)$minute);
             } catch (\Exception $e) {
@@ -122,3 +149,4 @@ class DateHelper
     const FORMAT_DATETIME_FULL = 'Y/m/d H:i:s';
     const FORMAT_DATE_PERSIAN = 'l j F Y';
 }
+

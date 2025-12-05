@@ -21,6 +21,7 @@ use App\Http\Controllers\WarehouseTransactionController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\ProductCategoryController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SmartPricingController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,9 @@ Route::get('/dashboard/data', [DashboardController::class, 'getDashboardData'])
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');
+
+Route::get('/test', [DashboardController::class, 'test'])
+    ->name('test');
 
 // ====================================
 // 👤 پروفایل کاربر
@@ -471,6 +475,13 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('/api/customers/{customer}/orders', function (App\Models\Customer $customer) {
         return $customer->orders()->select('id', 'order_number', 'total_price')->get();
+    });
+
+    Route::prefix('smart-pricing')->name('smart-pricing.')->group(function () {
+        Route::get('/', [SmartPricingController::class, 'index'])->name('index');
+        Route::post('/product-stats', [SmartPricingController::class, 'getProductStats'])->name('product-stats');
+        Route::post('/calculate', [SmartPricingController::class, 'calculate'])->name('calculate');
+        Route::get('/get-products', [SmartPricingController::class, 'getProducts'])->name('get-products'); // اضافه شد
     });
 });
 

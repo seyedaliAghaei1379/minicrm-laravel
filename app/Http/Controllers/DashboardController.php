@@ -78,9 +78,9 @@ class DashboardController extends Controller
                 return (float) $amount;
             })->toArray();
 
-//            $data['salesChartLabels'] = $salesData->pluck('date')->map(function($date) {
-//                return verta($date)->format('m/d');
-//            })->toArray();
+            $data['salesChartLabels'] = $salesData->pluck('date')->map(function($date) {
+                return verta($date)->format('m/d');
+            })->toArray();
         }
 
         // ==========================================
@@ -388,5 +388,11 @@ class DashboardController extends Controller
         }
 
         return response()->json($stats);
+    }
+
+
+    public function test(){
+        return view('test.index');
+
     }
 }

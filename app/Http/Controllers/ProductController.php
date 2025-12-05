@@ -108,70 +108,193 @@ class ProductController extends Controller
     {
         $categories = ProductCategory::active()->ordered()->get();
         $suppliers = Supplier::active()->get();
+        $warehouses = Warehouse::active()->get();
 
-        return view('products.create', compact('categories', 'suppliers'));
+        return view('products.create', compact('categories', 'suppliers','warehouses'));
     }
+
 
     /**
      * ذخیره محصول جدید
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'sku' => 'nullable|string|max:100|unique:products,sku',
-            'barcode' => 'nullable|string|max:100|unique:products,barcode',
-            'description' => 'nullable|string',
-            'category_id' => 'nullable|exists:product_categories,id',
-            'supplier_id' => 'nullable|exists:suppliers,id',
-            'unit' => 'required|string|max:50',
-            'price' => 'required|numeric|min:0',
-            'min_stock' => 'required|numeric|min:0',
-            'max_stock' => 'nullable|numeric|min:0|gte:min_stock',
-            'reorder_point' => 'nullable|numeric|min:0',
-            'status' => 'required|in:active,inactive,discontinued',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-            'notes' => 'nullable|string',
-            'is_trackable' => 'boolean',
-        ]);
-
-        DB::beginTransaction();
-
         try {
+            Log::info('شروع ایجاد محصول', ['request_data' => $request->all()]);
+
+            // اعتبارسنجی اولیه
+            $validated = $request->validate([
+                'name' => 'required|string|max:255',
+                'sku' => 'nullable|string|max:100|unique:products,sku',
+                'barcode' => 'nullable|string|max:100|unique:products,barcode',
+                'description' => 'nullable|string',
+                'category_id' => 'nullable|exists:product_categories,id',
+                'supplier_id' => 'nullable|exists:suppliers,id',
+                'unit' => 'required|string|max:50',
+                'price' => 'required|numeric|min:0',
+                'min_stock' => 'required|numeric|min:0',
+                'max_stock' => 'nullable|numeric|min:0|gte:min_stock',
+                'reorder_point' => 'nullable|numeric|min:0',
+                'status' => 'required|in:active,inactive,discontinued',
+                'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+                'notes' => 'nullable|string',
+                'is_trackable' => 'boolean',
+
+                // فیلدهای ورود به انبار
+                'warehouse_id' => 'nullable|exists:warehouses,id',
+                'warehouse_supplier_id' => 'nullable|exists:suppliers,id', // ✅ اضافه شد
+                'initial_quantity' => 'nullable|numeric|min:0.001',
+                'unit_cost' => 'nullable|numeric|min:0',
+                'batch_number' => 'nullable|string|max:100',
+                'received_date' => 'nullable|date',
+                'expiry_date' => 'nullable|date|after:received_date',
+            ]);
+
+            Log::info('اعتبارسنجی موفق', ['validated_data' => $validated]);
+
+            // ✅ اصلاح: بررسی add_to_warehouse از request
+            $addToWarehouse = $request->boolean('add_to_warehouse') ||
+                ($request->filled('warehouse_id') && $request->filled('initial_quantity'));
+
+            // اعتبارسنجی شرطی برای بخش انبار
+            if ($addToWarehouse) {
+                $warehouseValidation = $request->validate([
+                    'warehouse_id' => 'required|exists:warehouses,id',
+                    'initial_quantity' => 'required|numeric|min:0.001',
+                    'unit_cost' => 'required|numeric|min:0',
+                ]);
+
+                $validated = array_merge($validated, $warehouseValidation);
+
+                Log::info('✅ اعتبارسنجی انبار موفق', [
+                    'warehouse_id' => $validated['warehouse_id'],
+                    'quantity' => $validated['initial_quantity']
+                ]);
+            }
+
+            DB::beginTransaction();
+
             // تولید SKU اگر وارد نشده
             if (empty($validated['sku'])) {
-                $validated['sku'] = 'PRD-' . strtoupper(Str::random(8));
+                $validated['sku'] = 'PRD-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             }
+
+            // ✅ اصلاح: مدیریت checkbox ها
+            $validated['is_trackable'] = $request->boolean('is_trackable', true); // پیش‌فرض true
+            $validated['created_by'] = auth()->id();
 
             // آپلود تصویر
             if ($request->hasFile('image')) {
-                $validated['image'] = $request->file('image')->store('products', 'public');
+                $imagePath = $request->file('image')->store('products', 'public');
+                $validated['image'] = $imagePath;
+                Log::info('تصویر آپلود شد', ['path' => $imagePath]);
             }
 
-            // مدیریت checkbox
-            $validated['is_trackable'] = $request->has('is_trackable');
-            $validated['created_by'] = auth()->id();
-
+            // ایجاد محصول
             $product = Product::create($validated);
+            Log::info('✅ محصول ایجاد شد', [
+                'product_id' => $product->id,
+                'is_trackable' => $product->is_trackable
+            ]);
+
+            // ✅ اصلاح شرط ورود به انبار
+            if ($addToWarehouse) {
+                Log::info('🚀 شروع فرآیند ورود به انبار', [
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'warehouse_id' => $validated['warehouse_id'],
+                    'quantity' => $validated['initial_quantity'],
+                    'unit_cost' => $validated['unit_cost']
+                ]);
+
+                // تولید شماره بچ اگر وارد نشده
+                $batchNumber = $validated['batch_number'] ?? 'INIT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+                try {
+                    $receiveData = [
+                        'product_id' => $product->id,
+                        'warehouse_id' => $validated['warehouse_id'],
+                        'quantity' => $validated['initial_quantity'],
+                        'unit_cost' => $validated['unit_cost'],
+                        'batch_number' => $batchNumber,
+                        'received_date' => $validated['received_date'] ?? now(),
+                        'expiry_date' => $validated['expiry_date'] ?? null,
+                        'supplier_id' => $validated['warehouse_supplier_id'] ?? $validated['supplier_id'] ?? null,
+                        'notes' => 'ورود اولیه هنگام ثبت محصول',
+                        'created_by' => auth()->id(),
+                    ];
+
+                    Log::info('📦 داده‌های ارسالی به InventoryService', $receiveData);
+
+                    $result = $this->inventoryService->receive($receiveData);
+
+                    Log::info('✅ ورود به انبار موفق', [
+                        'product_id' => $product->id,
+                        'result' => $result
+                    ]);
+
+                } catch (\Exception $e) {
+                    Log::error('❌ خطا در ورود به انبار', [
+                        'product_id' => $product->id,
+                        'error' => $e->getMessage(),
+                        'trace' => $e->getTraceAsString()
+                    ]);
+
+                    throw $e; // پرتاب مجدد خطا برای rollback
+                }
+            } else {
+                Log::warning('⚠️ محصول به انبار اضافه نشد', [
+                    'reason' => 'add_to_warehouse = false یا فیلدهای الزامی خالی',
+                    'add_to_warehouse' => $request->boolean('add_to_warehouse'),
+                    'warehouse_id' => $request->input('warehouse_id'),
+                    'initial_quantity' => $request->input('initial_quantity')
+                ]);
+            }
 
             DB::commit();
 
-            return redirect()
-                ->route('products.show', $product->id)
-                ->with('success', 'محصول با موفقیت ایجاد شد.');
+            Log::info('✅ عملیات با موفقیت تکمیل شد', ['product_id' => $product->id]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'محصول با موفقیت ایجاد شد.' .
+                    ($addToWarehouse ? ' و به انبار اضافه شد.' : ''),
+                'redirect' => route('products.show', $product->id)
+            ]);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            Log::error('❌ خطای اعتبارسنجی', [
+                'errors' => $e->errors(),
+                'request_data' => $request->all()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'خطا در اعتبارسنجی داده‌ها',
+                'errors' => $e->errors()
+            ], 422);
 
         } catch (\Exception $e) {
             DB::rollBack();
 
             // حذف تصویر آپلود شده در صورت خطا
-            if (isset($validated['image'])) {
-                Storage::disk('public')->delete($validated['image']);
+            if (isset($imagePath)) {
+                Storage::disk('public')->delete($imagePath);
+                Log::info('🗑️ تصویر حذف شد بخاطر خطا', ['path' => $imagePath]);
             }
 
-            return redirect()
-                ->back()
-                ->withInput()
-                ->with('error', 'خطا در ایجاد محصول: ' . $e->getMessage());
+            Log::error('❌ خطا در ایجاد محصول', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'request_data' => $request->all()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'خطای سرور: ' . $e->getMessage()
+            ], 500);
         }
     }
 

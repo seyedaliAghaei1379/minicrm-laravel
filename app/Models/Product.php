@@ -292,4 +292,24 @@ class Product extends Model
             'batches' => $batchBreakdown,
         ];
     }
+    /**   /**
+     * محاسبه قیمت FIFO برای محصول
+     */
+    public function getFifoCost(): float
+    {
+        // اگر موجودی‌ای نداشتیم، از average_cost استفاده می‌کنیم
+        if ($this->total_stock <= 0) {
+            return (float)$this->average_cost;
+        }
+
+        // اولین بچ موجود بر اساس FIFO
+        $firstBatch = $this->inventoryBatches()
+            ->where('remaining_quantity', '>', 0)
+            ->orderBy('received_date', 'asc')
+            ->orderBy('id', 'asc')
+            ->first();
+
+        return $firstBatch ? (float)$firstBatch->unit_cost : (float)$this->average_cost;
+    }
+
 }

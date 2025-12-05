@@ -336,4 +336,10 @@ class Order extends Model
     {
         return $this->payment_status === PaymentStatus::PENDING;
     }
+    public function products()
+    {
+        return $this->belongsToMany(Product::class, 'order_items')
+            ->withPivot('quantity', 'unit_price', 'total_price', 'unit_cost', 'total_cost')
+            ->withTimestamps();
+    }
 }

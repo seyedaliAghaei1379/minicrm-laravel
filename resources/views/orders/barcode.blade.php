@@ -41,7 +41,7 @@
                 </div>
                 <div class="bg-purple-50 p-4 rounded-lg">
                     <p class="text-sm text-gray-500">تاریخ سفارش</p>
-{{--                    <p class="text-lg font-semibold">{{ verta($order->ordered_at)->format('Y/m/d') }}</p>--}}
+                    <p class="text-lg font-semibold">{{ verta($order->ordered_at)->format('Y/m/d') }}</p>
                 </div>
                 <div class="bg-yellow-50 p-4 rounded-lg">
                     <p class="text-sm text-gray-500">وضعیت</p>

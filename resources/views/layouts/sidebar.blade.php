@@ -9,7 +9,7 @@
 {{--    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>--}}
 
     <title>{{ config('app.name', 'MiniCRM') }} - @yield('title', 'داشبورد')</title>
-
+    @yield('head')
     <!-- Fonts -->
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
 
@@ -150,6 +150,13 @@
                     </svg>
                     <span>داشبورد</span>
                 </a>
+                <a href="{{ route('smart-pricing.index') }}" onclick="closeSidebarOnMobile()"
+                   class="flex items-center gap-3 px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm {{ request()->routeIs('dashboard') ? 'bg-blue-700' : '' }}">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
+                    </svg>
+                    <span>قیمت گذاری (جدید)</span>
+                </a>
             @endif
 
             <!-- CRM Section -->
@@ -158,8 +165,8 @@
                     <p class="px-4 pt-4 text-xs font-semibold text-blue-200 uppercase tracking-wider">مدیریت CRM</p>
 
                     @if(Auth::user()->hasPermission('view customers'))
-                        <div class="menu-item has-submenu {{ request()->routeIs('customers.*') ? 'open' : '' }}">
-                            <a href="javascript:void(0)" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
+                        <div class="menu-item {{ request()->routeIs('customers.*') ? 'open' : '' }}">
+                            <a href="{{ route('customers.index') }}" class="flex items-center justify-between px-4 py-2.5 text-white hover:bg-blue-700/40 rounded-lg transition-all text-sm" onclick="toggleSubmenu(this.parentNode)">
                                 <div class="flex items-center gap-3">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
@@ -167,16 +174,6 @@
                                     <span>مشتریان</span>
                                 </div>
                             </a>
-                            <div class="submenu {{ request()->routeIs('customers.*') ? 'open' : '' }}">
-                                <a href="{{ route('customers.index') }}" onclick="closeSidebarOnMobile()"
-                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('customers.index') ? 'active-submenu' : '' }}">
-                                    <span>لیست مشتریان</span>
-                                </a>
-                                <a href="{{ route('customers.create') }}" onclick="closeSidebarOnMobile()"
-                                   class="submenu-item flex items-center gap-3 py-2 text-white hover:bg-blue-700/40 rounded-lg transition-all {{ request()->routeIs('customers.create') ? 'active-submenu' : '' }}">
-                                    <span>مشتری جدید</span>
-                                </a>
-                            </div>
                         </div>
                     @endif
 
@@ -641,22 +638,6 @@
         });
     });
 
-    // Initialize Persian DatePicker
-    $(document).ready(function() {
-        $('.persian-datepicker').persianDatepicker({
-            format: 'YYYY/MM/DD',
-            initialValue: false,
-            autoClose: true,
-            calendar: { persian: { locale: 'fa' } },
-            navigator: { enabled: true, scroll: { enabled: true } },
-            toolbox: {
-                enabled: true,
-                calendarSwitch: { enabled: false },
-                todayButton: { enabled: true, text: { fa: 'امروز' } },
-                submitButton: { enabled: true, text: { fa: 'تایید' } }
-            }
-        });
-    });
 
     // Auto-hide alerts
     setTimeout(() => {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 use App\Helpers\DateHelper;
@@ -65,6 +66,21 @@ class CustomerController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        Log::info('data for show', [
+            'data' => $request->all()
+        ]);
+
+        // 🔹 تبدیل تاریخ شمسی به میلادی قبل از validation
+        if ($request->filled('birth_date')) {
+            $gregorianDate = \App\Helpers\DateHelper::toGregorian($request->birth_date);
+            $request->merge([
+                'birth_date' => $gregorianDate ? $gregorianDate->format('Y-m-d') : null
+            ]);
+        }
+        Log::info('birth_date', [
+            'gregorianDate' => $gregorianDate
+        ]);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'nullable|email|max:255|unique:customers,email',
@@ -82,16 +98,10 @@ class CustomerController extends Controller
             'credit_limit' => 'nullable|numeric|min:0',
             'balance' => 'nullable|numeric|min:0',
             'points' => 'nullable|integer|min:0',
-            'birth_date' => 'nullable|string',
+            'birth_date' => 'nullable|date', // 🔹 حالا میلادی است
             'notes' => 'nullable|string|max:1000',
             'status' => 'in:active,inactive,suspended'
         ]);
-
-        // تبدیل تاریخ شمسی به میلادی
-        if (!empty($validated['birth_date'])) {
-            $gregorian = DateHelper::toGregorian($validated['birth_date']);
-            $validated['birth_date'] = $gregorian ? $gregorian->format('Y-m-d') : null;
-        }
 
         $validated['status'] = $validated['status'] ?? 'active';
 
@@ -99,6 +109,7 @@ class CustomerController extends Controller
 
         return redirect()->route('customers.index')->with('success', 'مشتری با موفقیت ایجاد شد.');
     }
+
 
     /**
      * نمایش جزئیات مشتری
@@ -112,12 +123,26 @@ class CustomerController extends Controller
     /**
      * فرم ویرایش مشتری
      */
+
     public function edit(string $id): View
     {
         $customer = Customer::findOrFail($id);
+
+        $birthDateJalali = null;
+        if ($customer->birth_date) {
+            $birthDateJalali = \App\Helpers\DateHelper::toJalali($customer->birth_date);
+            Log::info('Birth date converted to Jalali: ' . $birthDateJalali);
+        }
+
         $cities = ['تهران', 'مشهد', 'اصفهان', 'شیراز', 'تبریز', 'کرج', 'اهواز', 'سایر'];
-        return view('customers.edit', compact('customer', 'cities'));
+
+        return view('customers.edit', compact('customer', 'cities', 'birthDateJalali'));
     }
+
+
+
+
+
 
     /**
      * بروزرسانی داده‌های مشتری
@@ -125,6 +150,31 @@ class CustomerController extends Controller
     public function update(Request $request, string $id): RedirectResponse
     {
         $customer = Customer::findOrFail($id);
+
+        // 🔹 لاگ داده‌های ورودی
+        Log::info('Update data received', [
+            'customer_id' => $id,
+            'data' => $request->all()
+        ]);
+
+        // 🔹 تبدیل تاریخ شمسی به میلادی قبل از validation
+        if ($request->filled('birth_date')) {
+            Log::info('Birth date before conversion', [
+                'input' => $request->birth_date
+            ]);
+
+            $gregorianDate = \App\Helpers\DateHelper::toGregorian($request->birth_date);
+
+            Log::info('Birth date after conversion', [
+                'gregorian' => $gregorianDate ? $gregorianDate->format('Y-m-d') : 'NULL'
+            ]);
+
+            $request->merge([
+                'birth_date' => $gregorianDate ? $gregorianDate->format('Y-m-d') : null
+            ]);
+        } else {
+            Log::info('Birth date field is empty or not filled');
+        }
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -143,15 +193,12 @@ class CustomerController extends Controller
             'credit_limit' => 'nullable|numeric|min:0',
             'balance' => 'nullable|numeric|min:0',
             'points' => 'nullable|integer|min:0',
-            'birth_date' => 'nullable|string',
+            'birth_date' => 'nullable|date',
             'notes' => 'nullable|string|max:1000',
             'status' => 'in:active,inactive,suspended'
         ]);
 
-        if (!empty($validated['birth_date'])) {
-            $gregorian = DateHelper::toGregorian($validated['birth_date']);
-            $validated['birth_date'] = $gregorian ? $gregorian->format('Y-m-d') : null;
-        }
+        Log::info('Validated data', ['validated' => $validated]);
 
         $customer->update($validated);
 
