@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\DateHelper;
+use App\Helpers\ImageHelper;
 use App\Models\InventoryBatch;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\Supplier;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,7 +38,8 @@ class ProductController extends Controller
             $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', '%' . $request->search . '%')
                     ->orWhere('sku', 'like', '%' . $request->search . '%')
-                    ->orWhere('barcode', 'like', '%' . $request->search . '%');
+                    ->orWhere('barcode', 'like', '%' . $request->search . '%')
+                    ->orWhere('description', 'like', '%' . $request->search . '%');
             });
         }
 
@@ -55,52 +59,100 @@ class ProductController extends Controller
         }
 
         // فیلتر موجودی کم
-        if ($request->boolean('low_stock')) {
-            $query->whereHas('currentInventory', function ($q) {
-                $q->selectRaw('product_id, SUM(quantity) as total')
-                    ->groupBy('product_id')
-                    ->havingRaw('SUM(quantity) <= (SELECT min_stock FROM products WHERE id = product_id)');
+        if ($request->filled('low_stock') && $request->low_stock == '1') {
+            $query->where(function($q) {
+                $q->whereHas('inventoryBatches', function ($subQ) {
+                    $subQ->select('product_id', DB::raw('SUM(remaining_quantity) as total'))
+                        ->where('remaining_quantity', '>', 0)
+                        ->groupBy('product_id')
+                        ->havingRaw('SUM(remaining_quantity) <= products.min_stock');
+                })->orWhereDoesntHave('inventoryBatches', function ($subQ) {
+                    $subQ->where('remaining_quantity', '>', 0);
+                });
             });
         }
 
         // فیلتر ناموجود
-        if ($request->boolean('out_of_stock')) {
-            $query->whereDoesntHave('currentInventory')
-                ->orWhereHas('currentInventory', function ($q) {
-                    $q->selectRaw('product_id, SUM(quantity) as total')
-                        ->groupBy('product_id')
-                        ->havingRaw('SUM(quantity) <= 0');
+        if ($request->filled('out_of_stock') && $request->out_of_stock == '1') {
+            $query->where(function ($q) {
+                $q->whereDoesntHave('inventoryBatches', function($subQ) {
+                    $subQ->where('remaining_quantity', '>', 0);
                 });
+            });
         }
 
         // مرتب‌سازی
-        $sortField = $request->get('sort_by', 'name');
-        $sortDirection = $request->get('sort_direction', 'asc');
-        $query->orderBy($sortField, $sortDirection);
+        $sortField = $request->get('sort_by', 'created_at');
+        $sortDirection = $request->get('sort_direction', 'desc');
 
-        $products = $query->paginate($request->get('per_page', 15));
+        // تبدیل نام‌های فارسی به فیلدهای دیتابیس
+        $sortMapping = [
+            'name' => 'name',
+            'price' => 'price',
+            'total_stock' => function($query, $direction) {
+                $query->leftJoin('inventory_batches', function($join) {
+                    $join->on('products.id', '=', 'inventory_batches.product_id')
+                        ->where('inventory_batches.remaining_quantity', '>', 0);
+                })
+                    ->select('products.*', DB::raw('COALESCE(SUM(inventory_batches.remaining_quantity), 0) as total_stock_sum'))
+                    ->groupBy('products.id')
+                    ->orderBy('total_stock_sum', $direction);
+            },
+            'created_at' => 'created_at'
+        ];
+
+        if (isset($sortMapping[$sortField])) {
+            if ($sortField === 'total_stock') {
+                $sortMapping[$sortField]($query, $sortDirection);
+            } else {
+                $query->orderBy($sortField, $sortDirection);
+            }
+        }
+
+        $products = $query->paginate($request->get('per_page', 15))->withQueryString();
 
         // محاسبه آمار برای هر محصول
         $products->getCollection()->transform(function ($product) {
             $product->total_stock = $product->total_stock;
             $product->average_cost = $product->average_cost;
             $product->inventory_value = $product->inventory_value;
+            $product->profit_margin = $product->profit_margin;
             $product->stock_status = $product->stock_status;
+            $product->stock_status_text = $product->stock_status_text;
             return $product;
         });
 
         // دریافت داده‌های فیلترها
         $categories = ProductCategory::active()->ordered()->get();
         $suppliers = Supplier::active()->get();
+
+        // محاسبه آمار کلی
         $totalProducts = Product::count();
-        $activeProducts = Product::where('status', 'active')
-            ->with(['category', 'supplier'])
-            ->orderBy('name')
-            ->count();
+        $activeProducts = Product::where('status', 'active')->count();
 
-        return view('products.index', compact('products', 'categories', 'suppliers' , 'totalProducts', 'activeProducts'));
+        // محاسبه محصولات با موجودی کم
+        $lowStockProducts = Product::whereHas('inventoryBatches', function($q) {
+            $q->select('product_id', DB::raw('SUM(remaining_quantity) as total'))
+                ->where('remaining_quantity', '>', 0)
+                ->groupBy('product_id')
+                ->havingRaw('SUM(remaining_quantity) <= products.min_stock');
+        })->count();
+
+        // محاسبه محصولات ناموجود
+        $outOfStockProducts = Product::whereDoesntHave('inventoryBatches', function($q) {
+            $q->where('remaining_quantity', '>', 0);
+        })->count();
+
+        return view('products.index', compact(
+            'products',
+            'categories',
+            'suppliers',
+            'totalProducts',
+            'activeProducts',
+            'lowStockProducts',
+            'outOfStockProducts'
+        ));
     }
-
     /**
      * نمایش فرم ایجاد محصول
      */
@@ -112,6 +164,7 @@ class ProductController extends Controller
 
         return view('products.create', compact('categories', 'suppliers','warehouses'));
     }
+
 
 
     /**
@@ -138,11 +191,10 @@ class ProductController extends Controller
                 'status' => 'required|in:active,inactive,discontinued',
                 'image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
                 'notes' => 'nullable|string',
-                'is_trackable' => 'boolean',
 
                 // فیلدهای ورود به انبار
                 'warehouse_id' => 'nullable|exists:warehouses,id',
-                'warehouse_supplier_id' => 'nullable|exists:suppliers,id', // ✅ اضافه شد
+                'warehouse_supplier_id' => 'nullable|exists:suppliers,id',
                 'initial_quantity' => 'nullable|numeric|min:0.001',
                 'unit_cost' => 'nullable|numeric|min:0',
                 'batch_number' => 'nullable|string|max:100',
@@ -152,23 +204,20 @@ class ProductController extends Controller
 
             Log::info('اعتبارسنجی موفق', ['validated_data' => $validated]);
 
-            // ✅ اصلاح: بررسی add_to_warehouse از request
-            $addToWarehouse = $request->boolean('add_to_warehouse') ||
-                ($request->filled('warehouse_id') && $request->filled('initial_quantity'));
+            // بررسی شرطی برای فیلدهای انبار
+            $isTrackable = $request->boolean('is_trackable', true);
+            $addToWarehouse = $request->boolean('add_to_warehouse', false) && $isTrackable;
 
-            // اعتبارسنجی شرطی برای بخش انبار
             if ($addToWarehouse) {
-                $warehouseValidation = $request->validate([
+                $request->validate([
                     'warehouse_id' => 'required|exists:warehouses,id',
                     'initial_quantity' => 'required|numeric|min:0.001',
                     'unit_cost' => 'required|numeric|min:0',
                 ]);
 
-                $validated = array_merge($validated, $warehouseValidation);
-
                 Log::info('✅ اعتبارسنجی انبار موفق', [
-                    'warehouse_id' => $validated['warehouse_id'],
-                    'quantity' => $validated['initial_quantity']
+                    'warehouse_id' => $request->warehouse_id,
+                    'quantity' => $request->initial_quantity
                 ]);
             }
 
@@ -179,13 +228,13 @@ class ProductController extends Controller
                 $validated['sku'] = 'PRD-' . date('Ymd') . '-' . strtoupper(Str::random(6));
             }
 
-            // ✅ اصلاح: مدیریت checkbox ها
-            $validated['is_trackable'] = $request->boolean('is_trackable', true); // پیش‌فرض true
+            // تنظیمات اضافی
+            $validated['is_trackable'] = $isTrackable;
             $validated['created_by'] = auth()->id();
 
-            // آپلود تصویر
+            // آپلود تصویر با استفاده از Helper
             if ($request->hasFile('image')) {
-                $imagePath = $request->file('image')->store('products', 'public');
+                $imagePath = ImageHelper::store($request->file('image'), 'products');
                 $validated['image'] = $imagePath;
                 Log::info('تصویر آپلود شد', ['path' => $imagePath]);
             }
@@ -197,29 +246,42 @@ class ProductController extends Controller
                 'is_trackable' => $product->is_trackable
             ]);
 
-            // ✅ اصلاح شرط ورود به انبار
+            // ورود به انبار اگر فعال باشد
             if ($addToWarehouse) {
-                Log::info('🚀 شروع فرآیند ورود به انبار', [
-                    'product_id' => $product->id,
-                    'product_name' => $product->name,
-                    'warehouse_id' => $validated['warehouse_id'],
-                    'quantity' => $validated['initial_quantity'],
-                    'unit_cost' => $validated['unit_cost']
-                ]);
+                Log::info('🚀 شروع فرآیند ورود به انبار');
 
                 // تولید شماره بچ اگر وارد نشده
-                $batchNumber = $validated['batch_number'] ?? 'INIT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+                $batchNumber = $validated['batch_number'] ??
+                    'INIT-' . date('Ymd') . '-' . strtoupper(Str::random(6));
+
+                // تبدیل تاریخ‌ها
+                $receivedDate = isset($validated['received_date'])
+                    ? Carbon::parse($validated['received_date'])
+                    : now();
+
+                $expiryDate = isset($validated['expiry_date'])
+                    ? Carbon::parse($validated['expiry_date'])
+                    : null;
+
+                // اگر تاریخ‌ها شمسی هستند، تبدیل به میلادی
+                if (isset($validated['received_date']) && DateHelper::isJalali($validated['received_date'])) {
+                    $receivedDate = DateHelper::toGregorian($validated['received_date']);
+                }
+
+                if (isset($validated['expiry_date']) && DateHelper::isJalali($validated['expiry_date'])) {
+                    $expiryDate = DateHelper::toGregorian($validated['expiry_date']);
+                }
 
                 try {
                     $receiveData = [
                         'product_id' => $product->id,
-                        'warehouse_id' => $validated['warehouse_id'],
-                        'quantity' => $validated['initial_quantity'],
-                        'unit_cost' => $validated['unit_cost'],
+                        'warehouse_id' => $request->warehouse_id,
+                        'quantity' => $request->initial_quantity,
+                        'unit_cost' => $request->unit_cost ?? $product->price, // fallback به قیمت فروش
                         'batch_number' => $batchNumber,
-                        'received_date' => $validated['received_date'] ?? now(),
-                        'expiry_date' => $validated['expiry_date'] ?? null,
-                        'supplier_id' => $validated['warehouse_supplier_id'] ?? $validated['supplier_id'] ?? null,
+                        'received_date' => $receivedDate,
+                        'expiry_date' => $expiryDate,
+                        'supplier_id' => $request->warehouse_supplier_id ?? $validated['supplier_id'] ?? null,
                         'notes' => 'ورود اولیه هنگام ثبت محصول',
                         'created_by' => auth()->id(),
                     ];
@@ -228,26 +290,20 @@ class ProductController extends Controller
 
                     $result = $this->inventoryService->receive($receiveData);
 
-                    Log::info('✅ ورود به انبار موفق', [
-                        'product_id' => $product->id,
-                        'result' => $result
-                    ]);
+                    Log::info('✅ ورود به انبار موفق', ['result' => $result]);
 
                 } catch (\Exception $e) {
                     Log::error('❌ خطا در ورود به انبار', [
-                        'product_id' => $product->id,
                         'error' => $e->getMessage(),
                         'trace' => $e->getTraceAsString()
                     ]);
-
-                    throw $e; // پرتاب مجدد خطا برای rollback
+                    throw $e;
                 }
             } else {
-                Log::warning('⚠️ محصول به انبار اضافه نشد', [
-                    'reason' => 'add_to_warehouse = false یا فیلدهای الزامی خالی',
+                Log::info('⚠️ محصول به انبار اضافه نشد', [
+                    'reason' => 'add_to_warehouse یا is_trackable غیرفعال است',
                     'add_to_warehouse' => $request->boolean('add_to_warehouse'),
-                    'warehouse_id' => $request->input('warehouse_id'),
-                    'initial_quantity' => $request->input('initial_quantity')
+                    'is_trackable' => $isTrackable
                 ]);
             }
 
@@ -255,20 +311,27 @@ class ProductController extends Controller
 
             Log::info('✅ عملیات با موفقیت تکمیل شد', ['product_id' => $product->id]);
 
+            // تنظیم پیام موفقیت
+            $message = 'محصول با موفقیت ایجاد شد';
+            if ($addToWarehouse) {
+                $message .= ' و ' . number_format($request->initial_quantity, 3) .
+                    ' ' . $product->unit . ' به انبار اضافه شد';
+            }
+
             return response()->json([
                 'success' => true,
-                'message' => 'محصول با موفقیت ایجاد شد.' .
-                    ($addToWarehouse ? ' و به انبار اضافه شد.' : ''),
+                'message' => $message,
+                'data' => [
+                    'product_id' => $product->id,
+                    'added_to_warehouse' => $addToWarehouse,
+                ],
                 'redirect' => route('products.show', $product->id)
             ]);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
             DB::rollBack();
 
-            Log::error('❌ خطای اعتبارسنجی', [
-                'errors' => $e->errors(),
-                'request_data' => $request->all()
-            ]);
+            Log::error('❌ خطای اعتبارسنجی', ['errors' => $e->errors()]);
 
             return response()->json([
                 'success' => false,
@@ -281,14 +344,13 @@ class ProductController extends Controller
 
             // حذف تصویر آپلود شده در صورت خطا
             if (isset($imagePath)) {
-                Storage::disk('public')->delete($imagePath);
+                ImageHelper::delete($imagePath);
                 Log::info('🗑️ تصویر حذف شد بخاطر خطا', ['path' => $imagePath]);
             }
 
             Log::error('❌ خطا در ایجاد محصول', [
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-                'request_data' => $request->all()
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
@@ -298,6 +360,9 @@ class ProductController extends Controller
         }
     }
 
+
+
+
     /**
      * نمایش جزئیات محصول
      */
@@ -306,10 +371,9 @@ class ProductController extends Controller
         $product = Product::with([
             'category',
             'supplier',
-            'currentInventory.warehouse',
             'inventoryBatches' => function ($query) {
                 $query->where('remaining_quantity', '>', 0)
-                    ->orderBy('received_date', 'asc');
+                    ->orderBy('received_date', 'desc');
             },
         ])->findOrFail($id);
 
@@ -324,18 +388,47 @@ class ProductController extends Controller
             'stock_status_color' => $product->stock_status_color,
         ];
 
-        // موجودی در هر انبار
-        $warehouseStock = $product->currentInventory->map(function ($inventory) {
-            return [
-                'warehouse_id' => $inventory->warehouse_id,
-                'warehouse_name' => $inventory->warehouse->name ?? 'نامشخص',
-                'quantity' => $inventory->quantity,
-                'last_updated' => $inventory->last_stock_update,
-            ];
-        });
+        // موجودی در هر انبار - از inventory_batches محاسبه می‌کنیم
+        $warehouseStock = DB::table('inventory_batches')
+            ->join('warehouses', 'inventory_batches.warehouse_id', '=', 'warehouses.id')
+            ->where('inventory_batches.product_id', $product->id)
+            ->where('inventory_batches.remaining_quantity', '>', 0)
+            ->select(
+                'warehouses.id as warehouse_id',
+                'warehouses.name as warehouse_name',
+                DB::raw('SUM(inventory_batches.remaining_quantity) as quantity'),
+                DB::raw('MAX(inventory_batches.updated_at) as last_updated')
+            )
+            ->groupBy('warehouses.id', 'warehouses.name')
+            ->orderBy('warehouses.name')
+            ->get()
+            ->map(function($item) {
+                return [
+                    'warehouse_id' => $item->warehouse_id,
+                    'warehouse_name' => $item->warehouse_name,
+                    'quantity' => (float) $item->quantity,
+                    'last_updated' => $item->last_updated ? Carbon::parse($item->last_updated) : null,
+                ];
+            });
+
+        // اگر هیچ موجودی نداریم، لیست تمام انبارها را با موجودی صفر نشان بدهیم
+        if ($warehouseStock->isEmpty()) {
+            $warehouseStock = Warehouse::where('status', 'active')
+                ->select('id as warehouse_id', 'name as warehouse_name')
+                ->get()
+                ->map(function($warehouse) {
+                    return [
+                        'warehouse_id' => $warehouse->warehouse_id,
+                        'warehouse_name' => $warehouse->warehouse_name,
+                        'quantity' => 0,
+                        'last_updated' => null,
+                    ];
+                });
+        }
 
         return view('products.show', compact('product', 'stats', 'warehouseStock'));
     }
+
 
     /**
      * نمایش فرم ویرایش محصول

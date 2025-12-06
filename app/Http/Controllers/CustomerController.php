@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Order;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -116,9 +117,66 @@ class CustomerController extends Controller
      */
     public function show(string $id): View
     {
-        $customer = Customer::with(['orders' => fn($q) => $q->latest()->take(10)])->findOrFail($id);
-        return view('customers.show', compact('customer'));
+        // ---------------------------------------------
+        // 1) اطلاعات اصلی مشتری + سفارش‌ها + پرداخت‌ها + دفتر کل
+        // ---------------------------------------------
+        $customer = Customer::query()
+            ->with([
+                // آخرین 10 سفارش
+                'orders' => fn($q) => $q->latest()->take(10),
+
+                // آخرین 5 پرداخت
+                'payments' => fn($q) => $q->latest()->take(5),
+
+                // آخرین 10 تراکنش دفتر کل (اسم صحیح رابطه: ledgers)
+                'ledgers' => fn($q) => $q->latest()->take(10),
+
+                // آخرین 5 قسط
+                'installments' => fn($q) => $q->latest()->take(5),
+            ])
+            ->withCount('orders')
+            ->withSum('orders as total_spent', 'final_price') // چون مدل تو final_price دارد
+            ->withSum('payments as total_paid', 'amount')
+            ->findOrFail($id);
+
+        // ---------------------------------------------
+        // 2) محاسبه مانده حساب و اعتبار
+        // (balance را تو خود مدل از Ledger به صورت داینامیک محاسبه می‌کنی)
+        // ---------------------------------------------
+
+        $balance = $customer->balance; // داینامیک از Ledger
+        $creditLimit = $customer->credit_limit ?? 0;
+        $creditAvailable = $creditLimit - $balance;
+
+        // ---------------------------------------------
+        // 3) آمار خرید ماهانه برای نمودار (12 ماه گذشته)
+        // ---------------------------------------------
+        $monthlyStats = Order::query()
+            ->selectRaw('SUM(final_price) as total, MONTH(created_at) as month')
+            ->where('customer_id', $id)
+            ->whereYear('created_at', now()->year)
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get();
+        Log::info('data customer show' , [
+            'customer' => $customer,
+            'monthlyStats' => $monthlyStats,
+            'balance' => $balance,
+            'creditAvailable' => $creditAvailable,
+            'creditLimit' => $creditLimit,
+        ]);
+        // ---------------------------------------------
+        // 4) خروجی به صفحه
+        // ---------------------------------------------
+        return view('customers.show', [
+            'customer' => $customer,
+            'monthlyStats' => $monthlyStats,
+            'balance' => $balance,
+            'creditAvailable' => $creditAvailable,
+            'creditLimit' => $creditLimit,
+        ]);
     }
+
 
     /**
      * فرم ویرایش مشتری

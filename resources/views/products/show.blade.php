@@ -190,7 +190,13 @@
 
         <!-- Warehouse Stock -->
         <div class="bg-white rounded-xl shadow-lg p-6">
-            <h3 class="text-lg font-semibold text-gray-800 mb-4">موجودی در انبارها</h3>
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold text-gray-800">موجودی در انبارها</h3>
+                <span class="text-sm text-gray-500">
+            مجموع: {{ number_format($stats['total_stock']) }} {{ $product->unit }}
+        </span>
+            </div>
+
             @if($warehouseStock->count() > 0)
                 <div class="overflow-x-auto">
                     <table class="w-full">
@@ -198,52 +204,123 @@
                         <tr class="bg-gray-50 border-b border-gray-200">
                             <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">انبار</th>
                             <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">موجودی</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">درصد از کل</th>
                             <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">آخرین بروزرسانی</th>
                             <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">وضعیت</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">عملیات</th>
                         </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-200">
                         @foreach($warehouseStock as $stock)
+                            @php
+                                $percentage = $stats['total_stock'] > 0
+                                    ? round(($stock['quantity'] / $stats['total_stock']) * 100, 1)
+                                    : 0;
+
+                                $status = $stock['quantity'] <= 0 ? 'out_of_stock' :
+                                         ($stock['quantity'] <= $product->min_stock ? 'low_stock' : 'in_stock');
+
+                                $statusConfig = match($status) {
+                                    'out_of_stock' => ['color' => 'red', 'text' => 'ناموجود', 'icon' => 'x-circle'],
+                                    'low_stock' => ['color' => 'orange', 'text' => 'موجودی کم', 'icon' => 'exclamation-triangle'],
+                                    'in_stock' => ['color' => 'green', 'text' => 'موجود', 'icon' => 'check-circle'],
+                                };
+                            @endphp
+
                             <tr class="hover:bg-gray-50 transition-colors">
-                                <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                    {{ $stock['warehouse_name'] }}
-                                </td>
                                 <td class="px-4 py-4 whitespace-nowrap">
-                                        <span class="text-sm font-semibold {{ $stock['quantity'] <= 0 ? 'text-red-600' : 'text-gray-900' }}">
-                                            {{ number_format($stock['quantity']) }}
-                                        </span>
-                                    <span class="text-xs text-gray-500 mr-1">{{ $product->unit }}</span>
+                                    <div class="flex items-center gap-2">
+                                        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                                        </svg>
+                                        <span class="text-sm font-medium text-gray-900">{{ $stock['warehouse_name'] }}</span>
+                                    </div>
                                 </td>
+
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                    <span class="text-sm font-bold {{ $stock['quantity'] <= 0 ? 'text-red-600' : 'text-gray-900' }}">
+                                        {{ number_format($stock['quantity']) }}
+                                    </span>
+                                        <span class="text-xs text-gray-500">{{ $product->unit }}</span>
+                                    </div>
+                                </td>
+
+                                <td class="px-4 py-4 whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                        <div class="flex-1 bg-gray-200 rounded-full h-2 max-w-[100px]">
+                                            <div class="bg-blue-500 h-2 rounded-full transition-all"
+                                                 style="width: {{ min($percentage, 100) }}%"></div>
+                                        </div>
+                                        <span class="text-xs font-medium text-gray-600">{{ $percentage }}%</span>
+                                    </div>
+                                </td>
+
                                 <td class="px-4 py-4 whitespace-nowrap text-sm text-gray-600">
-                                    {{ $stock['last_updated'] ? \Morilog\Jalali\Jalalian::fromCarbon($stock['last_updated'])->format('Y/m/d H:i') : '-' }}
+                                    @if($stock['last_updated'])
+                                        <div class="flex flex-col">
+                                            <span>{{ \Morilog\Jalali\Jalalian::fromCarbon($stock['last_updated'])->format('Y/m/d') }}</span>
+                                            <span class="text-xs text-gray-400">{{ \Morilog\Jalali\Jalalian::fromCarbon($stock['last_updated'])->format('H:i') }}</span>
+                                        </div>
+                                    @else
+                                        <span class="text-gray-400">-</span>
+                                    @endif
                                 </td>
+
                                 <td class="px-4 py-4 whitespace-nowrap">
-                                    @php
-                                        $status = $stock['quantity'] <= 0 ? 'out_of_stock' :
-                                                 ($stock['quantity'] <= $product->min_stock ? 'low_stock' : 'in_stock');
-                                        $statusColor = $status === 'out_of_stock' ? 'red' :
-                                                      ($status === 'low_stock' ? 'orange' : 'green');
-                                        $statusText = $status === 'out_of_stock' ? 'ناموجود' :
-                                                     ($status === 'low_stock' ? 'موجودی کم' : 'موجود');
-                                    @endphp
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-{{ $statusColor }}-100 text-{{ $statusColor }}-800">
-                                            {{ $statusText }}
-                                        </span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-{{ $statusConfig['color'] }}-100 text-{{ $statusConfig['color'] }}-800">
+                                    <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                                        @if($statusConfig['icon'] === 'check-circle')
+                                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+                                        @elseif($statusConfig['icon'] === 'exclamation-triangle')
+                                            <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                                        @else
+                                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
+                                        @endif
+                                    </svg>
+                                    {{ $statusConfig['text'] }}
+                                </span>
+                                </td>
+
+                                <td class="px-4 py-4 whitespace-nowrap text-sm">
+                                    <a href="{{ route('warehouses.show', $stock['warehouse_id']) }}"
+                                       class="text-blue-600 hover:text-blue-800 font-medium transition-colors">
+                                        مشاهده انبار →
+                                    </a>
                                 </td>
                             </tr>
                         @endforeach
                         </tbody>
+
+                        @if($warehouseStock->count() > 1)
+                            <tfoot class="bg-gray-50 border-t-2 border-gray-300">
+                            <tr>
+                                <td class="px-4 py-3 text-sm font-bold text-gray-700">جمع کل</td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                <span class="text-sm font-bold text-gray-900">
+                                    {{ number_format($stats['total_stock']) }}
+                                </span>
+                                    <span class="text-xs text-gray-500 mr-1">{{ $product->unit }}</span>
+                                </td>
+                                <td class="px-4 py-3 text-sm text-gray-500">100%</td>
+                                <td colspan="3"></td>
+                            </tr>
+                            </tfoot>
+                        @endif
                     </table>
                 </div>
             @else
-                <div class="text-center py-8 text-gray-500">
+                <div class="text-center py-12 text-gray-500">
                     <svg class="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
                     </svg>
-                    <p>هیچ موجودی در انبارها ثبت نشده است</p>
+                    <p class="text-lg font-medium mb-2">هیچ موجودی در انبارها ثبت نشده است</p>
+                    <p class="text-sm">برای شروع، محصول را به یکی از انبارها اضافه کنید</p>
                 </div>
             @endif
         </div>
+
+
 
         <!-- Recent Batches -->
         @if($product->inventoryBatches->count() > 0)

@@ -35,7 +35,7 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-blue-100 text-sm mb-1">کل محصولات</p>
-                        <h3 class="text-3xl font-bold">{{ $totalProducts }}</h3>
+                        <h3 class="text-3xl font-bold">{{ number_format($totalProducts) }}</h3>
                         <p class="text-blue-100 text-xs mt-1">محصول ثبت شده</p>
                     </div>
                     <div class="bg-white/20 p-4 rounded-lg">
@@ -57,7 +57,7 @@
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-green-100 text-sm mb-1">محصولات فعال</p>
-                        <h3 class="text-3xl font-bold">{{ $activeProducts }}</h3>
+                        <h3 class="text-3xl font-bold">{{ number_format($activeProducts) }}</h3>
                         <p class="text-green-100 text-xs mt-1">محصول</p>
                     </div>
                     <div class="bg-white/20 p-4 rounded-lg">
@@ -77,11 +77,11 @@
             <!-- موجودی کم -->
             <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-all duration-200">
                 <div class="flex items-center justify-between">
-{{--                    <div>--}}
-{{--                        <p class="text-orange-100 text-sm mb-1">موجودی کم</p>--}}
-{{--                        <h3 class="text-3xl font-bold">{{ $lowStockProducts }}</h3>--}}
-{{--                        <p class="text-orange-100 text-xs mt-1">محصول</p>--}}
-{{--                    </div>--}}
+                    <div>
+                        <p class="text-orange-100 text-sm mb-1">موجودی کم</p>
+                        <h3 class="text-3xl font-bold">{{ number_format($lowStockProducts ?? 0) }}</h3>
+                        <p class="text-orange-100 text-xs mt-1">محصول</p>
+                    </div>
                     <div class="bg-white/20 p-4 rounded-lg">
                         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
@@ -99,11 +99,11 @@
             <!-- اتمام موجودی -->
             <div class="bg-gradient-to-br from-red-500 to-red-600 rounded-xl shadow-lg p-6 text-white transform hover:scale-105 transition-all duration-200">
                 <div class="flex items-center justify-between">
-{{--                    <div>--}}
-{{--                        <p class="text-red-100 text-sm mb-1">اتمام موجودی</p>--}}
-{{--                        <h3 class="text-3xl font-bold">{{ $outOfStockProducts }}</h3>--}}
-{{--                        <p class="text-red-100 text-xs mt-1">محصول</p>--}}
-{{--                    </div>--}}
+                    <div>
+                        <p class="text-red-100 text-sm mb-1">اتمام موجودی</p>
+                        <h3 class="text-3xl font-bold">{{ number_format($outOfStockProducts ?? 0) }}</h3>
+                        <p class="text-red-100 text-xs mt-1">محصول</p>
+                    </div>
                     <div class="bg-white/20 p-4 rounded-lg">
                         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -132,11 +132,11 @@
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">دسته‌بندی</label>
-                        <select name="category"
+                        <select name="category_id"
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">همه دسته‌بندی‌ها</option>
                             @foreach($categories as $category)
-                                <option value="{{ $category->id }}" {{ request('category') == $category->id ? 'selected' : '' }}>
+                                <option value="{{ $category->id }}" {{ request('category_id') == $category->id ? 'selected' : '' }}>
                                     {{ $category->name }}
                                 </option>
                             @endforeach
@@ -144,11 +144,11 @@
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">تأمین‌کننده</label>
-                        <select name="supplier"
+                        <select name="supplier_id"
                                 class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
                             <option value="">همه تأمین‌کنندگان</option>
                             @foreach($suppliers as $supplier)
-                                <option value="{{ $supplier->id }}" {{ request('supplier') == $supplier->id ? 'selected' : '' }}>
+                                <option value="{{ $supplier->id }}" {{ request('supplier_id') == $supplier->id ? 'selected' : '' }}>
                                     {{ $supplier->name }}
                                 </option>
                             @endforeach
@@ -161,6 +161,43 @@
                             <option value="">همه وضعیت‌ها</option>
                             <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>فعال</option>
                             <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
+                            <option value="discontinued" {{ request('status') == 'discontinued' ? 'selected' : '' }}>متوقف شده</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">موجودی کم</label>
+                        <select name="low_stock"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">همه</option>
+                            <option value="1" {{ request('low_stock') == '1' ? 'selected' : '' }}>فقط موجودی کم</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">ناموجود</label>
+                        <select name="out_of_stock"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">همه</option>
+                            <option value="1" {{ request('out_of_stock') == '1' ? 'selected' : '' }}>فقط ناموجود</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">مرتب‌سازی بر اساس</label>
+                        <select name="sort_by"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="name" {{ request('sort_by') == 'name' ? 'selected' : '' }}>نام</option>
+                            <option value="price" {{ request('sort_by') == 'price' ? 'selected' : '' }}>قیمت</option>
+                            <option value="total_stock" {{ request('sort_by') == 'total_stock' ? 'selected' : '' }}>موجودی</option>
+                            <option value="created_at" {{ request('sort_by') == 'created_at' ? 'selected' : '' }}>تاریخ ایجاد</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">ترتیب</label>
+                        <select name="sort_direction"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="asc" {{ request('sort_direction') == 'asc' ? 'selected' : '' }}>صعودی</option>
+                            <option value="desc" {{ request('sort_direction') == 'desc' ? 'selected' : '' }}>نزولی</option>
                         </select>
                     </div>
                 </div>
@@ -206,7 +243,7 @@
                     <tbody class="divide-y divide-gray-200">
                     @forelse($products as $product)
                         <tr class="hover:bg-gray-50 transition-colors {{ $product->status !== 'active' ? 'opacity-60' : '' }}">
-                            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ $product->id }}</td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ $loop->iteration + ($products->currentPage() - 1) * $products->perPage() }}</td>
                             <td class="px-4 py-4">
                                 <div class="flex items-center">
                                     @if($product->image)
@@ -267,8 +304,10 @@
                                         {{ $product->stock_status_text }}
                                     </span>
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                                        {{ $product->status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800' }}">
-                                        {{ $product->status === 'active' ? 'فعال' : 'غیرفعال' }}
+                                        {{ $product->status === 'active' ? 'bg-green-100 text-green-800' :
+                                          ($product->status === 'inactive' ? 'bg-gray-100 text-gray-800' : 'bg-red-100 text-red-800') }}">
+                                        {{ $product->status === 'active' ? 'فعال' :
+                                          ($product->status === 'inactive' ? 'غیرفعال' : 'متوقف شده') }}
                                     </span>
                                 </div>
                             </td>
@@ -338,11 +377,11 @@
                         <!-- اطلاعات صفحه -->
                         <div class="text-sm text-gray-600">
                             نمایش
-                            <span class="font-medium text-gray-800">{{ $products->firstItem() }}</span>
+                            <span class="font-medium text-gray-800">{{ number_format($products->firstItem()) }}</span>
                             تا
-                            <span class="font-medium text-gray-800">{{ $products->lastItem() }}</span>
+                            <span class="font-medium text-gray-800">{{ number_format($products->lastItem()) }}</span>
                             از
-                            <span class="font-medium text-gray-800">{{ $products->total() }}</span>
+                            <span class="font-medium text-gray-800">{{ number_format($products->total()) }}</span>
                             نتیجه
                         </div>
 
@@ -385,7 +424,7 @@
                                   {{ $i == $current
                                      ? 'bg-blue-500 border-blue-500 text-white shadow-lg shadow-blue-500/25'
                                      : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-blue-500' }}">
-                                        {{ $i }}
+                                        {{ number_format($i) }}
                                     </a>
                                 @endfor
 
@@ -395,7 +434,7 @@
                                     @endif
                                     <a href="{{ $products->url($last) }}"
                                        class="px-3 py-2 text-sm font-medium rounded-lg border transition-all duration-200 bg-white border-gray-300 text-gray-700 hover:bg-gray-50 hover:border-blue-500">
-                                        {{ $last }}
+                                        {{ number_format($last) }}
                                     </a>
                                 @endif
                             </div>
@@ -418,18 +457,19 @@
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Toggle filters section
-            const filterToggle = document.getElementById('filter-toggle');
-            const filtersSection = document.getElementById('filters-section');
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                // Toggle filters section
+                const filterToggle = document.getElementById('filter-toggle');
+                const filtersSection = document.getElementById('filters-section');
 
-            if (filterToggle && filtersSection) {
-                filterToggle.addEventListener('click', function() {
-                    filtersSection.classList.toggle('hidden');
-                });
-            }
-        });
-    </script>
+                if (filterToggle && filtersSection) {
+                    filterToggle.addEventListener('click', function() {
+                        filtersSection.classList.toggle('hidden');
+                    });
+                }
+            });
+        </script>
+    @endpush
 @endsection

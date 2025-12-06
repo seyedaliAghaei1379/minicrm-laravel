@@ -136,9 +136,10 @@ class Product extends Model
      */
     public function getTotalStockAttribute(): float
     {
-        return (float)$this->currentInventory()->sum('physical_quantity');
+        return (float)$this->inventoryBatches()
+            ->where('remaining_quantity', '>', 0)
+            ->sum('remaining_quantity');
     }
-
     /**
      * ارزش کل موجودی
      */
@@ -214,9 +215,10 @@ class Product extends Model
      */
     public function getStockInWarehouse(int $warehouseId): float
     {
-        return (float)$this->currentInventory()
+        return (float)$this->inventoryBatches()
             ->where('warehouse_id', $warehouseId)
-            ->sum('physical_quantity');
+            ->where('remaining_quantity', '>', 0)
+            ->sum('remaining_quantity');
     }
 
     /**
@@ -312,4 +314,22 @@ class Product extends Model
         return $firstBatch ? (float)$firstBatch->unit_cost : (float)$this->average_cost;
     }
 
+    /**
+     * موجودی به تفکیک انبار
+     */
+    public function getWarehouseStockAttribute()
+    {
+        return DB::table('inventory_batches')
+            ->join('warehouses', 'inventory_batches.warehouse_id', '=', 'warehouses.id')
+            ->where('inventory_batches.product_id', $this->id)
+            ->where('inventory_batches.remaining_quantity', '>', 0)
+            ->select(
+                'warehouses.id as warehouse_id',
+                'warehouses.name as warehouse_name',
+                DB::raw('SUM(inventory_batches.remaining_quantity) as quantity'),
+                DB::raw('MAX(inventory_batches.updated_at) as last_updated')
+            )
+            ->groupBy('warehouses.id', 'warehouses.name')
+            ->get();
+    }
 }

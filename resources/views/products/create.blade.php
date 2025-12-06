@@ -3,7 +3,7 @@
 @section('page-title', 'ایجاد محصول جدید')
 
 @push('styles')
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="{{ asset('css/persian-datepicker.min.css') }}">
     <style>
         /* استایل سوئیچ */
         .toggle-switch {
@@ -72,11 +72,137 @@
             opacity: 0;
             transform: translateY(-10px);
         }
+
+        /* استایل‌های جدید */
+        .error-message {
+            color: #dc2626;
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+            display: none;
+        }
+
+        .error-border {
+            border-color: #dc2626 !important;
+        }
+
+        .success-message {
+            color: #059669;
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+            display: none;
+        }
+
+        .toast {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 1000;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            display: none;
+            animation: slideIn 0.3s ease;
+        }
+
+        .toast.success {
+            background-color: #059669;
+        }
+
+        .toast.error {
+            background-color: #dc2626;
+        }
+
+        .toast.info {
+            background-color: #3b82f6;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1001;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .file-upload-area {
+            border: 2px dashed #d1d5db;
+            border-radius: 0.5rem;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .file-upload-area:hover {
+            border-color: #3b82f6;
+        }
+
+        .file-upload-area.dragover {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+
+        .image-preview {
+            max-width: 100%;
+            max-height: 200px;
+            margin: 0 auto;
+            display: block;
+            border-radius: 0.5rem;
+        }
+
+        .remove-image-btn {
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            background-color: #dc2626;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 2rem;
+            height: 2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .warehouse-section {
+            display: none;
+        }
+
+        .warehouse-section.show {
+            display: block;
+        }
     </style>
 @endpush
 
 @section('content')
-    <div x-data="productForm()" x-init="init()" class="space-y-6">
+    <div class="space-y-6">
         <!-- هدر و دکمه بازگشت -->
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
@@ -97,8 +223,7 @@
         <!-- فرم اصلی -->
         <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
             <div class="p-6">
-                <form action="{{ route('products.store') }}" method="POST" enctype="multipart/form-data"
-                      @submit.prevent="submitForm" id="productForm">
+                <form action="{{ route('products.store') }}" method="POST" enctype="multipart/form-data" id="productForm">
                     @csrf
 
                     <!-- اطلاعات اصلی -->
@@ -115,15 +240,13 @@
                                     نام محصول <span class="text-red-500">*</span>
                                 </label>
                                 <input type="text"
-                                       x-model="form.name"
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                                        id="name"
                                        name="name"
+                                       value="{{ old('name') }}"
                                        placeholder="نام کامل محصول"
                                        required>
-                                <template x-if="errors.name">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.name"></p>
-                                </template>
+                                <div class="error-message" id="name-error"></div>
                             </div>
 
                             <div>
@@ -131,14 +254,12 @@
                                     کد SKU
                                 </label>
                                 <input type="text"
-                                       x-model="form.sku"
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                        id="sku"
                                        name="sku"
+                                       value="{{ old('sku') }}"
                                        placeholder="خالی بگذارید تا خودکار ایجاد شود">
-                                <template x-if="errors.sku">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.sku"></p>
-                                </template>
+                                <div class="error-message" id="sku-error"></div>
                             </div>
 
                             <div>
@@ -146,34 +267,29 @@
                                     بارکد
                                 </label>
                                 <input type="text"
-                                       x-model="form.barcode"
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                        id="barcode"
                                        name="barcode"
+                                       value="{{ old('barcode') }}"
                                        placeholder="بارکد محصول">
-                                <template x-if="errors.barcode">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.barcode"></p>
-                                </template>
+                                <div class="error-message" id="barcode-error"></div>
                             </div>
 
                             <div>
                                 <label for="category_id" class="block text-sm font-medium text-gray-700 mb-2">
                                     دسته‌بندی
                                 </label>
-                                <select x-model="form.category_id"
-                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                <select class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                         id="category_id"
                                         name="category_id">
                                     <option value="">انتخاب دسته‌بندی</option>
                                     @foreach($categories as $category)
-                                        <option value="{{ $category->id }}">
+                                        <option value="{{ $category->id }}" {{ old('category_id') == $category->id ? 'selected' : '' }}>
                                             {{ $category->name }}
                                         </option>
                                     @endforeach
                                 </select>
-                                <template x-if="errors.category_id">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.category_id"></p>
-                                </template>
+                                <div class="error-message" id="category_id-error"></div>
                             </div>
 
                             <div>
@@ -181,15 +297,13 @@
                                     واحد اندازه‌گیری <span class="text-red-500">*</span>
                                 </label>
                                 <input type="text"
-                                       x-model="form.unit"
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                        id="unit"
                                        name="unit"
+                                       value="{{ old('unit') }}"
                                        placeholder="مثال: عدد، کیلوگرم، متر"
                                        required>
-                                <template x-if="errors.unit">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.unit"></p>
-                                </template>
+                                <div class="error-message" id="unit-error"></div>
                             </div>
                         </div>
                     </div>
@@ -208,81 +322,60 @@
                                     قیمت فروش <span class="text-red-500">*</span>
                                 </label>
                                 <div class="relative">
-                                    <input type="number"
-                                           step="0.01"
-                                           min="0"
-                                           x-model="form.price"
-                                           @input="validatePrice"
+                                    <input type="text"
                                            class="w-full pl-12 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                           :class="{'border-red-500': errors.price}"
                                            id="price"
                                            name="price"
+                                           value="{{ old('price') }}"
                                            placeholder="0.00"
                                            required>
                                     <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">تومان</span>
                                 </div>
-                                <template x-if="errors.price">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.price"></p>
-                                </template>
+                                <div class="error-message" id="price-error"></div>
                             </div>
 
                             <div>
                                 <label for="min_stock" class="block text-sm font-medium text-gray-700 mb-2">
                                     حداقل موجودی <span class="text-red-500">*</span>
                                 </label>
-                                <input type="number"
-                                       step="0.001"
-                                       min="0"
-                                       x-model="form.min_stock"
-                                       @change="validateStockLimits"
+                                <input type="text"
+
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                       :class="{'border-red-500': errors.min_stock}"
                                        id="min_stock"
                                        name="min_stock"
+                                       value="{{ old('min_stock', 0) }}"
                                        placeholder="0"
                                        required>
-                                <template x-if="errors.min_stock">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.min_stock"></p>
-                                </template>
+                                <div class="error-message" id="min_stock-error"></div>
                             </div>
 
                             <div>
                                 <label for="max_stock" class="block text-sm font-medium text-gray-700 mb-2">
                                     حداکثر موجودی
                                 </label>
-                                <input type="number"
-                                       step="0.001"
-                                       min="0"
-                                       x-model="form.max_stock"
-                                       @input="validateStockLimits"
+                                <input type="text"
+
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                       :class="{'border-red-500': stockError}"
                                        id="max_stock"
                                        name="max_stock"
+                                       value="{{ old('max_stock') }}"
                                        placeholder="خالی = بدون محدودیت">
-                                <template x-if="stockError">
-                                    <p class="text-red-500 text-xs mt-1" x-text="stockError"></p>
-                                </template>
-                                <template x-if="errors.max_stock">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.max_stock"></p>
-                                </template>
+                                <div class="error-message" id="max_stock-error"></div>
+                                <div class="error-message" id="stock-limits-error"></div>
                             </div>
 
                             <div>
                                 <label for="reorder_point" class="block text-sm font-medium text-gray-700 mb-2">
                                     نقطه سفارش مجدد
                                 </label>
-                                <input type="number"
-                                       step="0.001"
-                                       min="0"
-                                       x-model="form.reorder_point"
+                                <input type="text"
+
                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
                                        id="reorder_point"
                                        name="reorder_point"
+                                       value="{{ old('reorder_point') }}"
                                        placeholder="خالی = حداقل موجودی">
-                                <template x-if="errors.reorder_point">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.reorder_point"></p>
-                                </template>
+                                <div class="error-message" id="reorder_point-error"></div>
                             </div>
                         </div>
                     </div>
@@ -300,20 +393,19 @@
                                 <label for="supplier_id" class="block text-sm font-medium text-gray-700 mb-2">
                                     تامین‌کننده
                                 </label>
-                                <select x-model="form.supplier_id"
-                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                <select class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                                         id="supplier_id"
-                                        name="supplier_id">
+                                        name="supplier_id"
+                                required
+                                >
                                     <option value="">انتخاب تامین‌کننده</option>
                                     @foreach($suppliers as $supplier)
-                                        <option value="{{ $supplier->id }}">
+                                        <option value="{{ $supplier->id }}" {{ old('supplier_id') == $supplier->id ? 'selected' : '' }}>
                                             {{ $supplier->name }} - {{ $supplier->company_name }}
                                         </option>
                                     @endforeach
                                 </select>
-                                <template x-if="errors.supplier_id">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.supplier_id"></p>
-                                </template>
+                                <div class="error-message" id="supplier_id-error"></div>
                             </div>
 
                             <!-- تصویر محصول -->
@@ -321,78 +413,60 @@
                                 <label class="block text-sm font-medium text-gray-700 mb-2">
                                     تصویر محصول
                                 </label>
-                                <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 transition-colors hover:border-blue-400"
-                                     @dragover.prevent="dragover = true"
-                                     @dragleave="dragover = false"
-                                     @drop.prevent="handleDrop($event)"
-                                     :class="{'border-blue-400': dragover}">
+                                <div class="file-upload-area" id="fileUploadArea">
                                     <input type="file"
-                                           x-ref="imageInput"
-                                           @change="previewImage"
                                            class="hidden"
                                            id="image"
                                            name="image"
                                            accept="image/jpeg,image/png,image/jpg,image/gif">
 
-                                    <template x-if="!imagePreview">
-                                        <div class="text-center py-8">
-                                            <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                                            </svg>
-                                            <p class="mt-2 text-sm text-gray-500">
-                                                <button type="button"
-                                                        @click="$refs.imageInput.click()"
-                                                        class="text-blue-600 hover:text-blue-800 font-medium">
-                                                    انتخاب تصویر
-                                                </button>
-                                                یا کشیدن و رها کردن
-                                            </p>
-                                            <p class="text-xs text-gray-400 mt-1">فرمت‌های مجاز: JPEG, PNG, JPG, GIF - حداکثر سایز: 2MB</p>
-                                        </div>
-                                    </template>
-
-                                    <template x-if="imagePreview">
-                                        <div class="relative">
-                                            <img :src="imagePreview" alt="پیش‌نمایش تصویر" class="mx-auto max-w-full h-48 object-contain rounded-lg">
+                                    <div id="uploadPlaceholder">
+                                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                                        </svg>
+                                        <p class="mt-2 text-sm text-gray-500">
                                             <button type="button"
-                                                    @click="removeImage"
-                                                    class="absolute top-2 right-2 bg-red-500 text-white p-1 rounded-full hover:bg-red-600 transition-colors">
+                                                    id="selectImageBtn"
+                                                    class="text-blue-600 hover:text-blue-800 font-medium">
+                                                انتخاب تصویر
+                                            </button>
+                                            یا کشیدن و رها کردن
+                                        </p>
+                                        <p class="text-xs text-gray-400 mt-1">فرمت‌های مجاز: JPEG, PNG, JPG, GIF - حداکثر سایز: 2MB</p>
+                                    </div>
+
+                                    <div id="imagePreviewContainer" class="hidden">
+                                        <div class="relative">
+                                            <img id="imagePreview" class="image-preview" src="" alt="پیش‌نمایش تصویر">
+                                            <button type="button" id="removeImageBtn" class="remove-image-btn">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                                                 </svg>
                                             </button>
                                         </div>
-                                    </template>
+                                    </div>
                                 </div>
-                                <template x-if="errors.image">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.image"></p>
-                                </template>
+                                <div class="error-message" id="image-error"></div>
                             </div>
 
                             <div>
                                 <label for="description" class="block text-sm font-medium text-gray-700 mb-2">توضیحات محصول</label>
-                                <textarea x-model="form.description"
-                                          class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                <textarea class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                                           rows="4"
                                           id="description"
                                           name="description"
-                                          placeholder="توضیحات کامل درباره محصول..."></textarea>
-                                <template x-if="errors.description">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.description"></p>
-                                </template>
+                                          placeholder="توضیحات کامل درباره محصول...">{{ old('description') }}</textarea>
+                                <div class="error-message" id="description-error"></div>
                             </div>
 
                             <div>
                                 <label for="notes" class="block text-sm font-medium text-gray-700 mb-2">یادداشت‌ها</label>
-                                <textarea x-model="form.notes"
-                                          class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                <textarea class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                                           rows="3"
                                           id="notes"
                                           name="notes"
-                                          placeholder="یادداشت‌های داخلی..."></textarea>
-                                <template x-if="errors.notes">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.notes"></p>
-                                </template>
+                                          placeholder="یادداشت‌های داخلی...">{{ old('notes') }}</textarea>
+                                <div class="error-message" id="notes-error"></div>
                             </div>
                         </div>
                     </div>
@@ -410,46 +484,43 @@
                                 <label for="status" class="block text-sm font-medium text-gray-700 mb-2">
                                     وضعیت محصول <span class="text-red-500">*</span>
                                 </label>
-                                <select x-model="form.status"
-                                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                                <select class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
                                         id="status"
                                         name="status"
                                         required>
-                                    <option value="active">فعال</option>
-                                    <option value="inactive">غیرفعال</option>
-                                    <option value="discontinued">متوقف شده</option>
+                                    <option value="active" {{ old('status', 'active') == 'active' ? 'selected' : '' }}>فعال</option>
+                                    <option value="inactive" {{ old('status') == 'inactive' ? 'selected' : '' }}>غیرفعال</option>
+                                    <option value="discontinued" {{ old('status') == 'discontinued' ? 'selected' : '' }}>متوقف شده</option>
                                 </select>
-                                <div class="mt-2">
-                                    <template x-if="form.status === 'active'">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                        فعال - قابل سفارش
-                                    </span>
-                                    </template>
-                                    <template x-if="form.status === 'inactive'">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                        غیرفعال - نمایش داده نمی‌شود
-                                    </span>
-                                    </template>
-                                    <template x-if="form.status === 'discontinued'">
-                                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                        متوقف شده - غیرقابل سفارش
-                                    </span>
-                                    </template>
+                                <div id="statusIndicator" class="mt-2">
+                                    @if(old('status', 'active') == 'active')
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            فعال - قابل سفارش
+                                        </span>
+                                    @elseif(old('status') == 'inactive')
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                            غیرفعال - نمایش داده نمی‌شود
+                                        </span>
+                                    @elseif(old('status') == 'discontinued')
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+                                            متوقف شده - غیرقابل سفارش
+                                        </span>
+                                    @endif
                                 </div>
-                                <template x-if="errors.status">
-                                    <p class="text-red-500 text-xs mt-1" x-text="errors.status"></p>
-                                </template>
+                                <div class="error-message" id="status-error"></div>
                             </div>
 
                             <div class="flex items-center">
                                 <label class="flex items-center cursor-pointer">
                                     <input type="checkbox"
-                                           x-model="form.is_trackable"
-                                           @change="toggleWarehouseSection"
+                                           id="is_trackable"
+                                           name="is_trackable"
+                                           value="1"
+                                           {{ old('is_trackable', true) ? 'checked' : '' }}
                                            class="w-5 h-5 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 focus:ring-2">
                                     <span class="mr-3 text-sm font-medium text-gray-900">
-                                    ردیابی موجودی فعال باشد
-                                </span>
+                                        ردیابی موجودی فعال باشد
+                                    </span>
                                 </label>
                             </div>
                         </div>
@@ -474,34 +545,31 @@
                                 <label class="flex items-center cursor-pointer">
                                     <div class="toggle-switch">
                                         <input type="checkbox"
-                                               x-model="form.add_to_warehouse"
-                                               @change="toggleWarehouseSection"
-                                               :disabled="!form.is_trackable"
+                                               id="add_to_warehouse"
+                                               name="add_to_warehouse"
+                                               value="1"
+                                               {{ old('add_to_warehouse') ? 'checked' : '' }}
                                                class="sr-only">
                                         <span class="toggle-slider"></span>
                                     </div>
                                     <span class="mr-3 text-sm font-medium text-gray-900">
-                                    ورود مستقیم به انبار
-                                </span>
+                                        ورود مستقیم به انبار
+                                    </span>
                                 </label>
                             </div>
                         </div>
-                        <template x-if="!form.is_trackable && form.add_to_warehouse">
-                            <div class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                <p class="text-yellow-700 text-sm flex items-center gap-2">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.698-.833-2.464 0L4.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
-                                    </svg>
-                                    برای ورود به انبار، باید ردیابی موجودی فعال باشد.
-                                </p>
-                            </div>
-                        </template>
+                        <div id="warehouseWarning" class="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg hidden">
+                            <p class="text-yellow-700 text-sm flex items-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.698-.833-2.464 0L4.732 16.5c-.77.833.192 2.5 1.732 2.5z"/>
+                                </svg>
+                                برای ورود به انبار، باید ردیابی موجودی فعال باشد.
+                            </p>
+                        </div>
                     </div>
 
                     <!-- بخش ورود مستقیم به انبار -->
-                    <div x-show="form.add_to_warehouse && form.is_trackable"
-                         x-transition.opacity.duration.200ms
-                         class="mb-8">
+                    <div id="warehouseSection" class="warehouse-section">
                         <div class="bg-blue-50 border border-blue-200 rounded-xl p-6">
                             <div class="flex justify-between items-center mb-4">
                                 <h3 class="text-lg font-semibold text-blue-800 flex items-center gap-2">
@@ -511,8 +579,8 @@
                                     ورود مستقیم به انبار
                                 </h3>
                                 <span class="bg-blue-100 text-blue-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
-                                اختیاری
-                            </span>
+                                    اختیاری
+                                </span>
                             </div>
 
                             <p class="text-gray-600 mb-6 text-sm">
@@ -525,21 +593,17 @@
                                     <label for="warehouse_id" class="block text-sm font-medium text-gray-700 mb-2">
                                         انبار مقصد <span class="text-red-500">*</span>
                                     </label>
-                                    <select x-model="form.warehouse_id"
-                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            :class="{'border-red-500': warehouseErrors.warehouse_id}"
+                                    <select class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                             id="warehouse_id"
                                             name="warehouse_id">
                                         <option value="">انتخاب انبار</option>
                                         @foreach($warehouses as $warehouse)
-                                            <option value="{{ $warehouse->id }}">
+                                            <option value="{{ $warehouse->id }}" {{ old('warehouse_id') == $warehouse->id ? 'selected' : '' }}>
                                                 {{ $warehouse->name }} ({{ $warehouse->code }})
                                             </option>
                                         @endforeach
                                     </select>
-                                    <template x-if="warehouseErrors.warehouse_id">
-                                        <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.warehouse_id"></p>
-                                    </template>
+                                    <div class="error-message" id="warehouse_id-error"></div>
                                 </div>
 
                                 <!-- تامین‌کننده (اختیاری) -->
@@ -547,13 +611,12 @@
                                     <label for="warehouse_supplier_id" class="block text-sm font-medium text-gray-700 mb-2">
                                         تامین‌کننده (برای ورود انبار)
                                     </label>
-                                    <select x-model="form.warehouse_supplier_id"
-                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    <select class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                             id="warehouse_supplier_id"
                                             name="warehouse_supplier_id">
                                         <option value="">همان تامین‌کننده محصول</option>
                                         @foreach($suppliers as $supplier)
-                                            <option value="{{ $supplier->id }}">
+                                            <option value="{{ $supplier->id }}" {{ old('warehouse_supplier_id') == $supplier->id ? 'selected' : '' }}>
                                                 {{ $supplier->name }}
                                             </option>
                                         @endforeach
@@ -566,22 +629,17 @@
                                 <div>
                                     <label for="initial_quantity" class="block text-sm font-medium text-gray-700 mb-2">
                                         مقدار اولیه <span class="text-red-500">*</span>
-                                        <span class="text-xs text-gray-500" x-text="'(' + form.unit + ')'"></span>
+                                        <span id="quantityUnit" class="text-xs text-gray-500">()</span>
                                     </label>
-                                    <input type="number"
-                                           step="0.001"
-                                           min="0.001"
-                                           x-model="form.initial_quantity"
-                                           @input="calculateTotalValue"
+                                    <input type="text"
+
                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                           :class="{'border-red-500': warehouseErrors.initial_quantity}"
                                            id="initial_quantity"
                                            name="initial_quantity"
+                                           value="{{ old('initial_quantity', 1) }}"
                                            placeholder="0.000">
                                     <p class="text-xs text-gray-500 mt-1">حداقل: 0.001</p>
-                                    <template x-if="warehouseErrors.initial_quantity">
-                                        <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.initial_quantity"></p>
-                                    </template>
+                                    <div class="error-message" id="initial_quantity-error"></div>
                                 </div>
 
                                 <!-- هزینه واحد -->
@@ -590,22 +648,16 @@
                                         هزینه واحد <span class="text-red-500">*</span>
                                     </label>
                                     <div class="relative">
-                                        <input type="number"
-                                               step="0.01"
-                                               min="0"
-                                               x-model="form.unit_cost"
-                                               @input="calculateTotalValue"
+                                        <input type="text"
+
                                                class="w-full pl-12 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                               :class="{'border-red-500': warehouseErrors.unit_cost}"
                                                id="unit_cost"
                                                name="unit_cost"
+                                               value="{{ old('unit_cost', 1) }}"
                                                placeholder="0.00">
-                                        <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">تومان</span>
                                     </div>
                                     <p class="text-xs text-gray-500 mt-1">قیمت تمام شده</p>
-                                    <template x-if="warehouseErrors.unit_cost">
-                                        <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.unit_cost"></p>
-                                    </template>
+                                    <div class="error-message" id="unit_cost-error"></div>
                                 </div>
 
                                 <!-- ارزش کل -->
@@ -615,30 +667,29 @@
                                     </label>
                                     <div class="relative">
                                         <input type="text"
-                                               x-model="form.total_value_formatted"
+                                               id="total_value"
                                                readonly
-                                               class="w-full pl-12 pr-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-700">
+                                               class="w-full pl-12 pr-4 py-2.5 border border-gray-300 rounded-lg bg-gray-50 text-gray-700"
+                                               value="0">
                                         <span class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">تومان</span>
                                     </div>
                                     <p class="text-xs text-gray-500 mt-1">محاسبه خودکار</p>
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
                                 <!-- شماره بچ -->
                                 <div>
                                     <label for="batch_number" class="block text-sm font-medium text-gray-700 mb-2">
                                         شماره بچ (اختیاری)
                                     </label>
                                     <input type="text"
-                                           x-model="form.batch_number"
                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                            id="batch_number"
                                            name="batch_number"
+                                           value="{{ old('batch_number') }}"
                                            placeholder="خودکار ایجاد می‌شود">
-                                    <template x-if="warehouseErrors.batch_number">
-                                        <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.batch_number"></p>
-                                    </template>
+                                    <div class="error-message" id="batch_number-error"></div>
                                 </div>
 
                                 <!-- تاریخ دریافت -->
@@ -646,33 +697,43 @@
                                     <label for="received_date" class="block text-sm font-medium text-gray-700 mb-2">
                                         تاریخ دریافت
                                     </label>
-                                    <input type="date"
-                                           x-model="form.received_date"
-                                           @change="updateExpiryMinDate"
+                                    <input type="text"
                                            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                            id="received_date"
-                                           name="received_date">
-                                    <template x-if="warehouseErrors.received_date">
-                                        <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.received_date"></p>
-                                    </template>
+                                           name="received_date"
+                                           value="{{ old('received_date') }}"
+                                           placeholder="تاریخ دریافت">
+                                    <div class="error-message" id="received_date-error"></div>
+                                </div>
+
+                                <!-- تاریخ تولید -->
+                                <div>
+                                    <label for="manufactured_date" class="block text-sm font-medium text-gray-700 mb-2">
+                                        تاریخ تولید (اختیاری)
+                                    </label>
+                                    <input type="text"
+                                           class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                           id="manufactured_date"
+                                           name="manufactured_date"
+                                           value="{{ old('manufactured_date') }}"
+                                           placeholder="تاریخ تولید">
+                                    <div class="error-message" id="manufactured_date-error"></div>
+                                </div>
+                                <!-- تاریخ انقضا -->
+                                <div class="">
+                                    <label for="expiry_date" class="block text-sm font-medium text-gray-700 mb-2">
+                                        تاریخ انقضا (اختیاری)
+                                    </label>
+                                    <input type="text"
+                                           class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                           id="expiry_date"
+                                           name="expiry_date"
+                                           value="{{ old('expiry_date') }}"
+                                           placeholder="تاریخ انقضا">
+                                    <div class="error-message" id="expiry_date-error"></div>
                                 </div>
                             </div>
 
-                            <!-- تاریخ انقضا -->
-                            <div class="mb-6">
-                                <label for="expiry_date" class="block text-sm font-medium text-gray-700 mb-2">
-                                    تاریخ انقضا (اختیاری)
-                                </label>
-                                <input type="date"
-                                       x-model="form.expiry_date"
-                                       :min="form.received_date"
-                                       class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                       id="expiry_date"
-                                       name="expiry_date">
-                                <template x-if="warehouseErrors.expiry_date">
-                                    <p class="text-red-500 text-xs mt-1" x-text="warehouseErrors.expiry_date"></p>
-                                </template>
-                            </div>
 
                             <!-- اطلاعات اضافی -->
                             <div class="bg-blue-100 border border-blue-200 rounded-lg p-4">
@@ -694,464 +755,468 @@
                                 انصراف
                             </a>
                             <button type="submit"
-                                    :disabled="isSubmitting"
-                                    class="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-medium py-2.5 px-6 rounded-lg transition-all shadow hover:shadow-lg flex items-center justify-center gap-2">
-                                <svg x-show="!isSubmitting" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    id="submitBtn"
+                                    class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 px-6 rounded-lg transition-all shadow hover:shadow-lg flex items-center justify-center gap-2">
+                                <svg id="submitIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                                 </svg>
-                                <svg x-show="isSubmitting" class="animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                                <svg id="spinnerIcon" class="hidden animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
                                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                                     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                                 </svg>
-                                <span x-text="isSubmitting ? 'در حال ثبت...' : 'ایجاد محصول'"></span>
+                                <span id="submitText">ایجاد محصول</span>
                             </button>
                         </div>
                     </div>
                 </form>
             </div>
         </div>
+    </div>
 
-        <!-- Modal برای نمایش خطاها -->
-        <div style="display: none"  x-show="showErrorModal"
-             x-transition.opacity.duration.200ms
-             class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
-            <div class="bg-white rounded-lg shadow-xl w-full max-w-md">
-                <div class="p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-semibold text-red-600">
-                            خطا در ثبت فرم
-                        </h3>
-                        <button @click="showErrorModal = false" class="text-gray-400 hover:text-gray-600 transition-colors">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                            </svg>
-                        </button>
-                    </div>
+    <!-- Modal برای نمایش خطاها -->
+    <div id="errorModal" class="modal">
+        <div class="modal-content">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-red-600">
+                    خطا در ثبت فرم
+                </h3>
+                <button id="closeModalBtn" class="text-gray-400 hover:text-gray-600 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
 
-                    <div class="space-y-2 max-h-60 overflow-y-auto pr-2">
-                        <template x-for="(error, field) in modalErrors" :key="field">
-                            <div class="p-3 bg-red-50 border border-red-100 rounded">
-                                <p class="text-sm font-medium text-red-800" x-text="field + ': ' + error"></p>
-                            </div>
-                        </template>
-                    </div>
+            <div id="modalErrors" class="space-y-2 max-h-60 overflow-y-auto pr-2">
+                <!-- خطاها اینجا نمایش داده می‌شوند -->
+            </div>
 
-                    <div class="mt-6 flex justify-end">
-                        <button @click="showErrorModal = false"
-                                class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
-                            متوجه شدم
-                        </button>
-                    </div>
-                </div>
+            <div class="mt-6 flex justify-end">
+                <button id="modalConfirmBtn"
+                        class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors">
+                    متوجه شدم
+                </button>
             </div>
         </div>
-
-        <!-- Toast Notification -->
-        <div x-show="showToast"
-             x-transition.opacity.duration.200ms
-             x-text="toastMessage"
-             :class="toastType === 'success' ? 'bg-green-600' : 'bg-red-600'"
-             class="fixed top-4 right-4 z-50 px-6 py-3 rounded-lg shadow-lg text-white">
-        </div>
     </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
 @endsection
 
 @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/fa.js"></script>
+    <script src="{{ asset('js/jquery-3.6.0.min.js') }}"></script>
+    <script src="{{ asset('js/persian-date.min.js') }}"></script>
+    <script src="{{ asset('js/persian-datepicker.min.js') }}"></script>
 
     <script>
-        document.addEventListener('alpine:init', () => {
-            Alpine.data('productForm', () => ({
-                // State
-                form: {
-                    name: '',
-                    sku: '',
-                    barcode: '',
-                    category_id: '',
-                    unit: '',
-                    price: '',
-                    min_stock: '0',
-                    max_stock: '',
-                    reorder_point: '',
-                    supplier_id: '',
-                    description: '',
-                    notes: '',
-                    status: 'active',
-                    is_trackable: true,
-                    add_to_warehouse: false,
-                    warehouse_id: '',
-                    warehouse_supplier_id: '',
-                    initial_quantity: '0',
-                    unit_cost: '0',
-                    total_value_formatted: '0',
-                    batch_number: '',
-                    received_date: new Date().toISOString().split('T')[0],
-                    expiry_date: ''
-                },
+        function convertPersianToEnglishDigits(str) {
+            if (!str) return str;
+            const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+            const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+            let result = str;
+            for (let i = 0; i < 10; i++) {
+                result = result.replace(new RegExp(persianDigits[i], 'g'), i);
+                result = result.replace(new RegExp(arabicDigits[i], 'g'), i);
+            }
+            return result;
+        }
+        $(document).ready(function() {
+            // === توابع کمکی ===
+            // تبدیل عدد به حروف فارسی
+            function numberToWords(num) {
+                if (num === 0) return 'صفر';
+                if (num < 0) return 'منفی ' + numberToWords(-num);
 
-                imagePreview: null,
-                stockError: '',
-                isSubmitting: false,
-                errors: {},
-                warehouseErrors: {},
-                modalErrors: {},
-                showErrorModal: false,
-                showToast: false,
-                toastMessage: '',
-                toastType: 'info',
-                dragover: false,
+                const ones = ['', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه'];
+                const teens = ['ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده', 'هفده', 'هجده', 'نوزده'];
+                const tens = ['', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود'];
+                const hundreds = ['', 'صد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد', 'هشتصد', 'نهصد'];
+                const bigs = ['', 'هزار', 'میلیون', 'میلیارد'];
 
-                // Lifecycle
-                init() {
-                    this.loadOldValues();
-                    this.calculateTotalValue();
-                    this.initDatePickers();
-                },
-
-                loadOldValues() {
-                    @if(old('name'))
-                        this.form.name = '{{ old("name") }}';
-                    @endif
-                        @if(old('sku'))
-                        this.form.sku = '{{ old("sku") }}';
-                    @endif
-                        @if(old('barcode'))
-                        this.form.barcode = '{{ old("barcode") }}';
-                    @endif
-                        @if(old('category_id'))
-                        this.form.category_id = '{{ old("category_id") }}';
-                    @endif
-                        @if(old('unit'))
-                        this.form.unit = '{{ old("unit") }}';
-                    @endif
-                        @if(old('price'))
-                        this.form.price = '{{ old("price") }}';
-                    @endif
-                        @if(old('min_stock'))
-                        this.form.min_stock = '{{ old("min_stock") }}';
-                    @endif
-                        @if(old('max_stock'))
-                        this.form.max_stock = '{{ old("max_stock") }}';
-                    @endif
-                        @if(old('reorder_point'))
-                        this.form.reorder_point = '{{ old("reorder_point") }}';
-                    @endif
-                        @if(old('supplier_id'))
-                        this.form.supplier_id = '{{ old("supplier_id") }}';
-                    @endif
-                        @if(old('description'))
-                        this.form.description = '{{ old("description") }}';
-                    @endif
-                        @if(old('notes'))
-                        this.form.notes = '{{ old("notes") }}';
-                    @endif
-                        @if(old('status'))
-                        this.form.status = '{{ old("status") }}';
-                    @endif
-                        @if(old('is_trackable'))
-                        this.form.is_trackable = {{ old('is_trackable') ? 'true' : 'false' }};
-                    @endif
-                        @if(old('add_to_warehouse'))
-                        this.form.add_to_warehouse = {{ old('add_to_warehouse') ? 'true' : 'false' }};
-                    @endif
-                },
-
-                initDatePickers() {
-                    // تاریخ دریافت
-                    const receivedDatePicker = flatpickr('#received_date', {
-                        locale: 'fa',
-                        dateFormat: 'Y-m-d',
-                        defaultDate: this.form.received_date,
-                        onChange: (selectedDates, dateStr) => {
-                            this.form.received_date = dateStr;
-                            this.updateExpiryMinDate();
-                        }
-                    });
-
-                    // تاریخ انقضا
-                    const expiryDatePicker = flatpickr('#expiry_date', {
-                        locale: 'fa',
-                        dateFormat: 'Y-m-d',
-                        minDate: this.form.received_date
-                    });
-
-                    // تنظیم minDate برای تاریخ انقضا
-                    this.updateExpiryMinDate();
-                },
-
-                // Methods
-                toggleWarehouseSection() {
-                    if (!this.form.is_trackable && this.form.add_to_warehouse) {
-                        this.form.add_to_warehouse = false;
+                function convertUnder1000(n) {
+                    let str = '';
+                    if (n >= 100) {
+                        str += hundreds[Math.floor(n / 100)];
+                        n %= 100;
+                        if (n !== 0) str += ' و ';
                     }
-                },
-
-                handleDrop(event) {
-                    this.dragover = false;
-                    const file = event.dataTransfer.files[0];
-                    if (file) {
-                        this.processImageFile(file);
+                    if (n >= 20) {
+                        str += tens[Math.floor(n / 10)];
+                        if (n % 10 !== 0) str += ' و ' + ones[n % 10];
+                    } else if (n >= 10) {
+                        str += teens[n - 10];
+                    } else if (n > 0) {
+                        str += ones[n];
                     }
-                },
-
-                previewImage(event) {
-                    const file = event.target.files[0];
-                    if (file) {
-                        this.processImageFile(file);
-                    }
-                },
-
-                processImageFile(file) {
-                    // اعتبارسنجی سایز
-                    if (file.size > 2 * 1024 * 1024) {
-                        this.showToastMessage('حجم تصویر نباید بیشتر از 2MB باشد.', 'error');
-                        return;
-                    }
-
-                    // اعتبارسنجی نوع فایل
-                    const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'image/gif'];
-                    if (!validTypes.includes(file.type)) {
-                        this.showToastMessage('فرمت تصویر معتبر نیست. فقط JPEG, PNG, JPG, GIF مجاز است.', 'error');
-                        return;
-                    }
-
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                        this.imagePreview = e.target.result;
-                    };
-                    reader.readAsDataURL(file);
-                },
-
-                removeImage() {
-                    this.imagePreview = null;
-                    this.$refs.imageInput.value = '';
-                },
-
-                validatePrice() {
-                    const price = parseFloat(this.form.price);
-                    if (price && price < 0) {
-                        this.errors.price = 'قیمت باید بزرگتر یا مساوی صفر باشد';
-                        return false;
-                    }
-                    delete this.errors.price;
-                    return true;
-                },
-
-                validateStockLimits() {
-                    const minStock = parseFloat(this.form.min_stock) || 0;
-                    const maxStock = parseFloat(this.form.max_stock) || null;
-
-                    if (maxStock !== null && maxStock < minStock) {
-                        this.stockError = 'حداکثر موجودی باید بزرگتر یا مساوی حداقل موجودی باشد';
-                        return false;
-                    }
-
-                    this.stockError = '';
-                    return true;
-                },
-
-                calculateTotalValue() {
-                    const quantity = parseFloat(this.form.initial_quantity) || 0;
-                    const unitCost = parseFloat(this.form.unit_cost) || 0;
-                    const totalValue = quantity * unitCost;
-
-                    // فرمت فارسی با جداکننده هزارگان
-                    this.form.total_value_formatted = new Intl.NumberFormat('fa-IR', {
-                        minimumFractionDigits: 0,
-                        maximumFractionDigits: 0
-                    }).format(totalValue);
-                },
-
-                updateExpiryMinDate() {
-                    if (this.form.received_date) {
-                        const expiryInput = document.getElementById('expiry_date');
-                        if (expiryInput) {
-                            expiryInput.min = this.form.received_date;
-                            if (this.form.expiry_date && this.form.expiry_date < this.form.received_date) {
-                                this.form.expiry_date = '';
-                            }
-                        }
-                    }
-                },
-
-                validateForm() {
-                    let isValid = true;
-                    this.errors = {};
-                    this.warehouseErrors = {};
-
-                    // اعتبارسنجی فیلدهای اصلی
-                    if (!this.form.name.trim()) {
-                        this.errors.name = 'نام محصول الزامی است';
-                        isValid = false;
-                    }
-
-                    if (!this.form.unit.trim()) {
-                        this.errors.unit = 'واحد اندازه‌گیری الزامی است';
-                        isValid = false;
-                    }
-
-                    const price = parseFloat(this.form.price);
-                    if (!price || price <= 0) {
-                        this.errors.price = 'قیمت فروش باید بزرگتر از صفر باشد';
-                        isValid = false;
-                    }
-
-                    if (!this.validateStockLimits()) {
-                        isValid = false;
-                    }
-
-                    // اعتبارسنجی بخش انبار
-                    if (this.form.add_to_warehouse && this.form.is_trackable) {
-                        if (!this.form.warehouse_id) {
-                            this.warehouseErrors.warehouse_id = 'انتخاب انبار الزامی است';
-                            isValid = false;
-                        }
-
-                        const initialQuantity = parseFloat(this.form.initial_quantity);
-                        if (!initialQuantity || initialQuantity < 0.001) {
-                            this.warehouseErrors.initial_quantity = 'مقدار اولیه باید حداقل 0.001 باشد';
-                            isValid = false;
-                        }
-
-                        const unitCost = parseFloat(this.form.unit_cost);
-                        if (!unitCost || unitCost < 0) {
-                            this.warehouseErrors.unit_cost = 'هزینه واحد باید بزرگتر یا مساوی صفر باشد';
-                            isValid = false;
-                        }
-
-                        // اعتبارسنجی تاریخ انقضا
-                        if (this.form.expiry_date && this.form.received_date) {
-                            const expiryDate = new Date(this.form.expiry_date);
-                            const receivedDate = new Date(this.form.received_date);
-                            if (expiryDate <= receivedDate) {
-                                this.warehouseErrors.expiry_date = 'تاریخ انقضا باید بعد از تاریخ دریافت باشد';
-                                isValid = false;
-                            }
-                        }
-                    }
-
-                    return isValid;
-                },
-
-                async submitForm() {
-                    if (!this.validateForm()) {
-                        this.showValidationErrors();
-                        return;
-                    }
-
-                    this.isSubmitting = true;
-
-                    try {
-                        // اگر SKU خالی بود، یک SKU خودکار ایجاد کن
-                        if (!this.form.sku.trim()) {
-                            this.form.sku = this.generateAutoSKU();
-                        }
-
-                        // اگر شماره بچ خالی بود، یک شماره خودکار ایجاد کن
-                        if (this.form.add_to_warehouse && !this.form.batch_number.trim()) {
-                            this.form.batch_number = this.generateBatchNumber();
-                        }
-
-                        // ارسال فرم
-                        const formElement = document.getElementById('productForm');
-                        const formData = new FormData(formElement);
-
-                        // اضافه کردن مقادیر dynamic به FormData
-                        formData.set('sku', this.form.sku);
-                        formData.set('batch_number', this.form.batch_number);
-
-                        const response = await fetch(formElement.action, {
-                            method: 'POST',
-                            body: formData,
-                            headers: {
-                                'X-Requested-With': 'XMLHttpRequest',
-                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                            }
-                        });
-
-                        const data = await response.json();
-
-                        if (response.ok) {
-                            this.showToastMessage('محصول با موفقیت ایجاد شد.', 'success');
-
-                            // ریدایرکت به صفحه نمایش محصول
-                            setTimeout(() => {
-                                window.location.href = data.redirect || '{{ route("products.index") }}';
-                            }, 1500);
-                        } else {
-                            if (data.errors) {
-                                this.handleServerErrors(data.errors);
-                            } else {
-                                this.showToastMessage(data.message || 'خطا در ایجاد محصول', 'error');
-                            }
-                        }
-                    } catch (error) {
-                        console.error('Error:', error);
-                        this.showToastMessage('خطای ارتباط با سرور', 'error');
-                    } finally {
-                        this.isSubmitting = false;
-                    }
-                },
-
-                generateAutoSKU() {
-                    const timestamp = Date.now().toString().slice(-8);
-                    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-                    return `PRD-${timestamp}-${random}`;
-                },
-
-                generateBatchNumber() {
-                    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-                    const random = Math.random().toString(36).substring(2, 8).toUpperCase();
-                    return `INIT-${today}-${random}`;
-                },
-
-                showValidationErrors() {
-                    this.modalErrors = {};
-
-                    // ترکیب خطاها
-                    Object.entries(this.errors).forEach(([key, value]) => {
-                        this.modalErrors[key] = value;
-                    });
-
-                    Object.entries(this.warehouseErrors).forEach(([key, value]) => {
-                        this.modalErrors[`warehouse_${key}`] = value;
-                    });
-
-                    if (Object.keys(this.modalErrors).length > 0) {
-                        this.showErrorModal = true;
-                    }
-                },
-
-                handleServerErrors(errors) {
-                    this.modalErrors = errors;
-                    this.showErrorModal = true;
-
-                    // همچنین خطاها را به فیلدهای مربوطه اختصاص بده
-                    this.errors = {};
-                    this.warehouseErrors = {};
-
-                    Object.entries(errors).forEach(([field, messages]) => {
-                        if (field.startsWith('warehouse_')) {
-                            const cleanField = field.replace('warehouse_', '');
-                            this.warehouseErrors[cleanField] = Array.isArray(messages) ? messages[0] : messages;
-                        } else {
-                            this.errors[field] = Array.isArray(messages) ? messages[0] : messages;
-                        }
-                    });
-                },
-
-                showToastMessage(message, type = 'info') {
-                    this.toastMessage = message;
-                    this.toastType = type;
-                    this.showToast = true;
-
-                    setTimeout(() => {
-                        this.showToast = false;
-                    }, 3000);
+                    return str;
                 }
-            }));
+
+                let parts = [];
+                let i = 0;
+                while (num > 0) {
+                    if (num % 1000 !== 0) {
+                        parts.unshift(convertUnder1000(num % 1000) + (bigs[i] ? ' ' + bigs[i] : ''));
+                    }
+                    num = Math.floor(num / 1000);
+                    i++;
+                }
+                return parts.join(' و ');
+            }
+
+            // حذف جداکننده‌ها و تبدیل به عدد
+            function cleanNumber(str) {
+                return str.replace(/[,،\s]/g, '');
+            }
+
+            // فرمت عدد با جداکننده هزارگان (انگلیسی)
+            function formatNumber(num) {
+                if (num === '' || isNaN(num)) return '';
+                return new Intl.NumberFormat('en-US').format(num);
+            }
+
+            // === عناصر فرم ===
+            const productForm = $('#productForm');
+            const numericFields = [
+                { id: 'price', wordId: 'price-words' },
+                { id: 'min_stock', wordId: 'min_stock-words' },
+                { id: 'max_stock', wordId: 'max_stock-words' },
+                { id: 'reorder_point', wordId: 'reorder_point-words' },
+                { id: 'initial_quantity', wordId: 'initial_quantity-words' },
+                { id: 'unit_cost', wordId: 'unit_cost-words' }
+            ];
+
+            // ایجاد ظرف نمایش حروف
+            numericFields.forEach(field => {
+                const input = $(`#${field.id}`);
+                const wordContainer = $(`<div id="${field.wordId}" class="text-xs text-gray-600 mt-1"></div>`);
+                input.after(wordContainer);
+            });
+
+            // رویدادهای فرمت و تبدیل به حروف
+            numericFields.forEach(field => {
+                const $input = $(`#${field.id}`);
+                const $word = $(`#${field.wordId}`);
+
+                $input.on('input', function () {
+                    let rawValue = $(this).val();
+                    let cleanVal = cleanNumber(rawValue);
+                    let num = parseFloat(cleanVal);
+
+                    // فرمت عدد
+                    if (!isNaN(num)) {
+                        let formatted = formatNumber(Math.floor(num));
+                        if (cleanVal.includes('.')) {
+                            let decimalPart = cleanVal.split('.')[1];
+                            formatted += '.' + decimalPart;
+                        }
+                        $(this).val(formatted);
+                        // نمایش حروف (فقط بخش صحیح)
+                        $word.text(numberToWords(Math.floor(num)) + (num > Math.floor(num) ? ' و کسری' : ''));
+                    } else if (cleanVal === '') {
+                        $(this).val('');
+                        $word.text('');
+                    }
+                    // اگر مقدار نامعتبر باشد، پاک می‌شود ولی کاربر می‌تواند دوباره تایپ کند
+                });
+            });
+
+            // === قبل از ارسال فرم، جداکننده‌ها را حذف کن ===
+            productForm.on('submit', function(e) {
+                e.preventDefault();
+
+                // تبدیل ارقام فارسی/عربی تاریخ‌ها به انگلیسی
+                const receivedDate = $('#received_date');
+                const expiryDate = $('#expiry_date');
+                const productionDate = $('#manufactured_date');
+
+                if (receivedDate.val()) {
+                    receivedDate.val(convertPersianToEnglishDigits(receivedDate.val()));
+                }
+                if (expiryDate.val()) {
+                    expiryDate.val(convertPersianToEnglishDigits(expiryDate.val()));
+                }
+                if (productionDate.val()) {
+                    productionDate.val(convertPersianToEnglishDigits(productionDate.val()));
+                }
+
+                // تمیز کردن جداکننده‌های عددی (از کد قبلی شما)
+                numericFields.forEach(field => {
+                    const $input = $(`#${field.id}`);
+                    let raw = $input.val();
+                    let clean = cleanNumber(raw);
+                    $input.val(clean);
+                });
+
+                // حالا فرم را ارسال کن
+                submitForm();
+            });
+
+            // === بقیه توابع اصلی شما ===
+            const submitBtn = $('#submitBtn');
+            const submitText = $('#submitText');
+            const submitIcon = $('#submitIcon');
+            const spinnerIcon = $('#spinnerIcon');
+            const addToWarehouseCheckbox = $('#add_to_warehouse');
+            const isTrackableCheckbox = $('#is_trackable');
+            const warehouseSection = $('#warehouseSection');
+            const warehouseWarning = $('#warehouseWarning');
+            const imageInput = $('#image');
+            const selectImageBtn = $('#selectImageBtn');
+            const fileUploadArea = $('#fileUploadArea');
+            const uploadPlaceholder = $('#uploadPlaceholder');
+            const imagePreviewContainer = $('#imagePreviewContainer');
+            const imagePreview = $('#imagePreview');
+            const removeImageBtn = $('#removeImageBtn');
+            const receivedDateInput = $('#received_date');
+            const productionDateInput = $('#manufactured_date');
+            const expiryDateInput = $('#expiry_date');
+            const initialQuantityInput = $('#initial_quantity');
+            const unitCostInput = $('#unit_cost');
+            const totalValueInput = $('#total_value');
+            const unitInput = $('#unit');
+            const quantityUnit = $('#quantityUnit');
+            const statusSelect = $('#status');
+            const statusIndicator = $('#statusIndicator');
+            const errorModal = $('#errorModal');
+            const modalErrors = $('#modalErrors');
+            const closeModalBtn = $('#closeModalBtn');
+            const modalConfirmBtn = $('#modalConfirmBtn');
+            const toast = $('#toast');
+
+            function init() {
+                loadOldValues();
+                initDatePickers();
+                toggleWarehouseSection();
+                updateQuantityUnit();
+                bindEvents();
+                // اجرای اولیه برای فیلدهایی که مقدار دارند
+                numericFields.forEach(field => {
+                    const $input = $(`#${field.id}`);
+                    if ($input.val()) {
+                        $input.trigger('input');
+                    }
+                });
+            }
+
+            function loadOldValues() {}
+
+            function initDatePickers() {
+                receivedDateInput.pDatepicker({
+                    format: 'YYYY-MM-DD',
+                    initialValue: false,
+                    autoClose: true,
+                    calendar: { persian: { locale: 'fa' } },
+                    toolbox: { calendarSwitch: { enabled: false } }
+                });
+                expiryDateInput.pDatepicker({
+                    format: 'YYYY-MM-DD',
+                    initialValue: false,
+                    autoClose: true,
+                    calendar: { persian: { locale: 'fa' } },
+                    toolbox: { calendarSwitch: { enabled: false } }
+                });
+                productionDateInput.pDatepicker({
+                    format: 'YYYY-MM-DD',
+                    initialValue: false,
+                    autoClose: true,
+                    calendar: { persian: { locale: 'fa' } },
+                    toolbox: { calendarSwitch: { enabled: false } }
+                });
+            }
+
+            function bindEvents() {
+                statusSelect.on('change', updateStatusIndicator);
+                addToWarehouseCheckbox.on('change', toggleWarehouseSection);
+                isTrackableCheckbox.on('change', toggleWarehouseSection);
+
+                selectImageBtn.on('click', () => imageInput.click());
+                imageInput.on('change', previewImage);
+                fileUploadArea.on('dragover', e => { e.preventDefault(); $(e.target).closest('.file-upload-area').addClass('dragover'); });
+                fileUploadArea.on('dragleave', () => fileUploadArea.removeClass('dragover'));
+                fileUploadArea.on('drop', function(e) {
+                    e.preventDefault();
+                    $(this).removeClass('dragover');
+                    const files = e.originalEvent.dataTransfer.files;
+                    if (files.length > 0) processImageFile(files[0]);
+                });
+                removeImageBtn.on('click', removeImage);
+
+                // همچنان برای محاسبه total_value نیاز به رویداد
+                initialQuantityInput.add(unitCostInput).on('input', calculateTotalValue);
+                unitInput.on('input', updateQuantityUnit);
+
+                closeModalBtn.add(modalConfirmBtn).on('click', hideErrorModal);
+                $(window).on('click', e => { if ($(e.target).is(errorModal)) hideErrorModal(); });
+                // productForm.on('submit', e => { e.preventDefault(); submitForm(); });
+            }
+
+            function updateStatusIndicator() {
+                const status = statusSelect.val();
+                let html = '';
+                switch (status) {
+                    case 'active': html = '<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">فعال - قابل سفارش</span>'; break;
+                    case 'inactive': html = '<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">غیرفعال - نمایش داده نمی‌شود</span>'; break;
+                    case 'discontinued': html = '<span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">متوقف شده - غیرقابل سفارش</span>'; break;
+                }
+                statusIndicator.html(html);
+            }
+
+            function toggleWarehouseSection() {
+                const isTrackable = isTrackableCheckbox.is(':checked');
+                const addToWarehouse = addToWarehouseCheckbox.is(':checked');
+                if (!isTrackable) {
+                    addToWarehouseCheckbox.prop('checked', false).prop('disabled', true);
+                    warehouseWarning.removeClass('hidden');
+                } else {
+                    addToWarehouseCheckbox.prop('disabled', false);
+                    warehouseWarning.addClass('hidden');
+                }
+                warehouseSection.toggleClass('show', addToWarehouse && isTrackable);
+            }
+
+            function updateQuantityUnit() {
+                quantityUnit.text(`(${unitInput.val() || 'واحد'})`);
+            }
+
+            function previewImage(e) {
+                const file = e.target.files[0];
+                if (file) processImageFile(file);
+            }
+
+            function processImageFile(file) {
+                if (file.size > 2 * 1024 * 1024) {
+                    showToast('حجم تصویر نباید بیشتر از 2MB باشد.', 'error');
+                    return;
+                }
+                if (!['image/jpeg', 'image/png', 'image/jpg', 'image/gif'].includes(file.type)) {
+                    showToast('فرمت تصویر معتبر نیست.', 'error');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = e => {
+                    imagePreview.attr('src', e.target.result);
+                    uploadPlaceholder.addClass('hidden');
+                    imagePreviewContainer.removeClass('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function removeImage() {
+                imageInput.val('');
+                uploadPlaceholder.removeClass('hidden');
+                imagePreviewContainer.addClass('hidden');
+                imagePreview.attr('src', '');
+            }
+
+            function calculateTotalValue() {
+                const q = parseFloat(cleanNumber(initialQuantityInput.val())) || 0;
+                const c = parseFloat(cleanNumber(unitCostInput.val())) || 0;
+                const total = q * c;
+                totalValueInput.val(formatNumber(Math.round(total)));
+            }
+
+            function validateForm() {
+                let valid = true;
+                $('.error-message').hide().prev('input,select,textarea').removeClass('error-border');
+
+                if (!$('#name').val().trim()) { showError('name', 'نام محصول الزامی است'); valid = false; }
+                if (!$('#unit').val().trim()) { showError('unit', 'واحد اندازه‌گیری الزامی است'); valid = false; }
+
+                const price = parseFloat(cleanNumber($('#price').val()));
+                if (!price || price <= 0) { showError('price', 'قیمت باید بزرگتر از صفر باشد'); valid = false; }
+
+                const min = parseFloat(cleanNumber($('#min_stock').val())) || 0;
+                const max = cleanNumber($('#max_stock').val());
+                const maxNum = max ? parseFloat(max) : null;
+                if (maxNum !== null && maxNum < min) {
+                    showError('stock-limits', 'حداکثر موجودی باید ≥ حداقل باشد');
+                    valid = false;
+                }
+
+                if (addToWarehouseCheckbox.is(':checked') && isTrackableCheckbox.is(':checked')) {
+                    if (!$('#warehouse_id').val()) { showError('warehouse_id', 'انتخاب انبار الزامی است'); valid = false; }
+                    const iq = parseFloat(cleanNumber($('#initial_quantity').val()));
+                    if (!iq || iq < 0.001) { showError('initial_quantity', 'مقدار اولیه حداقل 0.001'); valid = false; }
+                    const uc = parseFloat(cleanNumber($('#unit_cost').val()));
+                    if (isNaN(uc) || uc < 0) { showError('unit_cost', 'هزینه واحد نامعتبر'); valid = false; }
+
+                    const rd = $('#received_date').val(), ed = $('#expiry_date').val();
+                    if (rd && ed && new Date(ed) <= new Date(rd)) {
+                        showError('expiry_date', 'تاریخ انقضا باید بعد از دریافت باشد');
+                        valid = false;
+                    }
+                }
+                return valid;
+            }
+
+            function showError(id, msg) {
+                $(`#${id}-error`).text(msg).show();
+                $(`#${id}`).addClass('error-border');
+            }
+
+            async function submitForm() {
+                if (!validateForm()) return;
+                setSubmitting(true);
+                try {
+                    if (addToWarehouseCheckbox.is(':checked') && !$('#batch_number').val().trim()) {
+                        $('#batch_number').val(generateBatchNumber());
+                    }
+
+                    const formData = new FormData(productForm[0]);
+                    const response = await fetch(productForm.attr('action'), {
+                        method: 'POST',
+                        body: formData,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
+                    });
+                    const data = await response.json();
+                    if (response.ok) {
+                        showToast('محصول با موفقیت ایجاد شد.', 'success');
+                        setTimeout(() => window.location.href = data.redirect || '{{ route("products.index") }}', 1500);
+                    } else {
+                        if (data.errors) handleServerErrors(data.errors);
+                        else showToast(data.message || 'خطا در ایجاد محصول', 'error');
+                    }
+                } catch (err) {
+                    showToast('خطای ارتباط با سرور', 'error');
+                } finally {
+                    setSubmitting(false);
+                }
+            }
+
+            function generateBatchNumber() {
+                return `INIT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${Math.random().toString(36).substring(2,8).toUpperCase()}`;
+            }
+
+            function handleServerErrors(errors) {
+                modalErrors.empty();
+                for (const [field, msgs] of Object.entries(errors)) {
+                    const msg = Array.isArray(msgs) ? msgs[0] : msgs;
+                    modalErrors.append(`<div class="p-3 bg-red-50 border border-red-100 rounded"><p class="text-sm text-red-800">${field}: ${msg}</p></div>`);
+                    const clean = field.startsWith('warehouse_') ? field.replace('warehouse_', '') : field;
+                    showError(clean, msg);
+                }
+                showErrorModal();
+            }
+
+            function showErrorModal() { errorModal.show(); }
+            function hideErrorModal() { errorModal.hide(); }
+
+            function showToast(msg, type = 'info') {
+                toast.removeClass('success error info').addClass(type).text(msg).show();
+                setTimeout(() => toast.hide(), 3000);
+            }
+
+            function setSubmitting(s) {
+                submitBtn.prop('disabled', s);
+                submitIcon.toggleClass('hidden', s);
+                spinnerIcon.toggleClass('hidden', !s);
+                submitText.text(s ? 'در حال ثبت...' : 'ایجاد محصول');
+            }
+
+            init();
+            updateStatusIndicator();
+            calculateTotalValue();
         });
     </script>
 @endpush

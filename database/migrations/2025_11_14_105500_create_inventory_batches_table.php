@@ -23,6 +23,7 @@ return new class extends Migration
                 ->comment('ارتباط با تراکنش انبار');
 
             // تاریخ‌ها
+            $table->date('manufactured_date')->nullable()->comment('تاریخ تولید');
             $table->date('received_date')->comment('تاریخ دریافت');
             $table->date('expiry_date')->nullable()->comment('تاریخ انقضا');
 

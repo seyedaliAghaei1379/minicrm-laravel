@@ -15,6 +15,7 @@ class InventoryBatch extends Model
         'warehouse_id',
         'supplier_id',
         'transaction_id',
+        'manufactured_date',
         'received_date',
         'expiry_date',
         'initial_quantity',
@@ -27,6 +28,7 @@ class InventoryBatch extends Model
     protected $casts = [
         'received_date' => 'date',
         'expiry_date' => 'date',
+        'manufactured_date' => 'date',
         'initial_quantity' => 'decimal:3',
         'remaining_quantity' => 'decimal:3',
         'unit_cost' => 'decimal:2',
@@ -249,5 +251,14 @@ class InventoryBatch extends Model
     public function isEmpty(): bool
     {
         return $this->remaining_quantity <= 0;
+    }
+
+    public function getDaysSinceManufacturedAttribute(): ?int
+    {
+        if (!$this->manufactured_date) {
+            return null;
+        }
+
+        return (int) $this->manufactured_date->diffInDays(now());
     }
 }

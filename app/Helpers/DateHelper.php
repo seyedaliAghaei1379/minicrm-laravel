@@ -141,6 +141,21 @@ class DateHelper
         return Jalalian::now()->format($format);
     }
 
+    public static function isJalali(string $date): bool
+    {
+        if (empty($date)) {
+            return false;
+        }
+
+        // تبدیل اعداد فارسی/عربی به انگلیسی
+        $date = self::convertNumbers($date);
+
+        // بررسی فرمت تاریخ شمسی (مانند 1402/01/01 یا 1402-01-01)
+        $pattern = '/^[1-9][0-9]{3}[\/\-](0?[1-9]|1[0-2])[\/\-](0?[1-9]|[12][0-9]|3[01])$/';
+
+        return preg_match($pattern, $date) === 1;
+    }
+
     /**
      * فرمت‌های پیش‌فرض
      */
